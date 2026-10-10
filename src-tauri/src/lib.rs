@@ -278,6 +278,17 @@ mod tests {
     use std::path::Path;
 
     #[test]
+    fn hidden_boot_flag_is_one_shot() {
+        use std::sync::atomic::Ordering;
+        super::LAUNCHED_HIDDEN.store(true, Ordering::Relaxed);
+        assert!(super::launch_hidden(), "the sign-in boot should see the flag");
+        assert!(
+            !super::launch_hidden(),
+            "a window reopened from the tray must NOT be told to hide again"
+        );
+    }
+
+    #[test]
     fn keeps_a_sent_folders_structure() {
         let p = safe_relative_path("trip/day1/a.jpg").unwrap();
         assert_eq!(p, Path::new("trip").join("day1").join("a.jpg"));
@@ -397,7 +408,11 @@ fn set_autostart(app: AppHandle, enable: bool) -> Result<(), String> {
 // Did the OS launch us at sign-in? (--hidden is passed by the autostart entry.)
 #[tauri::command]
 fn launch_hidden() -> bool {
-    LAUNCHED_HIDDEN.load(Ordering::Relaxed)
+    // ONE-SHOT. Only the very first webview of a sign-in boot should retire
+    // itself. This used to be a plain load, and the flag was never cleared — so
+    // every window rebuilt from the tray asked "was I launched hidden?", heard
+    // yes, and closed itself again a moment after appearing.
+    LAUNCHED_HIDDEN.swap(false, Ordering::Relaxed)
 }
 
 // Close the main window (webview destroyed, memory freed); tray + helper live on.
@@ -412,6 +427,10 @@ fn retire_to_tray(app: AppHandle) {
 // ---- window/tray helpers ----------------------------------------------------
 
 fn show_main(app: &AppHandle) {
+    // Someone explicitly asked for the window (tray click, second launch,
+    // notification). That always ends "hidden boot" mode, whatever state the
+    // first webview got to.
+    LAUNCHED_HIDDEN.store(false, Ordering::Relaxed);
     if let Some(w) = app.get_webview_window("main") {
         // restore rather than spawn: unminimize first, or a minimized window
         // "shows" without ever appearing.

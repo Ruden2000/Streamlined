@@ -14,6 +14,7 @@ import { Scanner } from "./scanner.js";
 import { createTransport } from "./transport.js";
 import { CONFIG, fetchIceServers, APP_VERSION, UPDATE_CONFIG, VAPID_PUBLIC, SITE_URL } from "./config.js";
 import { Store } from "./store.js";
+import { codeFromScan, cameraAvailable, makeQrReader } from "./scan.js";
 
 /* ---------- persistence (device identity + settings are unencrypted;
               history is encrypted with the network key) ---------- */
@@ -31,7 +32,18 @@ function loadLocal() {
 function saveDevice() { localStorage.setItem("sl:device", JSON.stringify(state.device)); }
 function saveSettings() { localStorage.setItem("sl:settings", JSON.stringify(state.settings)); }
 
-function detectType() { const ua = navigator.userAgent; if (/iPhone|Android.*Mobile|Windows Phone/.test(ua)) return "mobile"; if (/iPad|Tablet|Android/.test(ua)) return "tablet"; if (/Macintosh|Mac OS/.test(ua)) return "laptop"; return "desktop"; }
+function detectType() {
+  const ua = navigator.userAgent;
+  if (/iPhone|Android.*Mobile|Windows Phone/.test(ua)) return "mobile";
+  if (/iPad|Tablet|Android/.test(ua)) return "tablet";
+  // iPadOS identifies itself as a Mac; a "Mac" with a multi-touch screen is an iPad
+  if (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) return "tablet";
+  if (/Macintosh|Mac OS/.test(ua)) return "laptop";
+  return "desktop";
+}
+/* Judged from the device itself rather than the stored profile, which records
+   whatever the device looked like the first time the app ever ran. */
+function isHandheld() { const t = detectType(); return t === "mobile" || t === "tablet"; }
 function defaultDeviceName() { const a = ["Swift","Quiet","Bright","Cobalt","Amber","Nimbus","Lunar","Coral"]; const t = detectType(); return a[Math.floor(Math.random() * a.length)] + " " + t.charAt(0).toUpperCase() + t.slice(1); }
 
 async function saveHistory() {
@@ -152,10 +164,7 @@ async function startNetwork(code) {
     tauriInvoke("set_active_room", { info: { signalingUrl: CONFIG.signalingUrl, room: id, code, selfId: state.device.id } });
     // Autostart boot (--hidden): once the helper holds the room, close the
     // window so only the minimal tray helper stays resident.
-    if (!window.__slRetired) {
-      window.__slRetired = true;
-      tauriInvoke("launch_hidden").then((h) => { if (h) tauriInvoke("retire_to_tray"); }).catch(() => {});
-    }
+    retireIfHiddenBoot();
   } else if (detectShell() === "web") {
     subscribePush();   // register this room for closed-app web-push (if already permitted)
   } else if (detectShell() === "capacitor") {
@@ -198,6 +207,16 @@ function onResume() {
   Transport.send({ type: "hello", device: selfDevice() });
 }
 let presenceTimer = null;
+
+/* A sign-in (--hidden) boot only needs the webview long enough to hand the room
+   to the tray helper; after that it closes itself to free the memory. The
+   native side answers "yes" exactly once per process, so a window the user
+   later opens from the tray is never sent back. */
+function retireIfHiddenBoot() {
+  if (detectShell() !== "tauri" || window.__slRetired) return;
+  window.__slRetired = true;
+  tauriInvoke("launch_hidden").then((h) => { if (h) tauriInvoke("retire_to_tray"); }).catch(() => {});
+}
 
 function leaveNetwork() {
   if (presenceTimer) clearInterval(presenceTimer);
@@ -329,6 +348,28 @@ function markBanned(deviceId) {
 /* ====================================================================
    SENDING
    ==================================================================== */
+function linkedIds(targetId) {
+  const ids = [...state.devices.values()].filter((d) => !d.me && !d.banned).map((d) => d.id);
+  return targetId && targetId !== "*" ? ids.filter((id) => id === targetId) : ids;
+}
+
+/* Files are waiting but nobody is reachable as a peer — which is exactly the
+   state of a desktop resting in its tray helper, or a phone with the app
+   closed. Those are the devices the alert exists for, so queueing must send
+   it: both queue paths used to skip it, so a file sent to a tray-only desktop
+   sat there silently and nothing ever prompted anyone to open the app.
+   One alert covers a whole batch rather than one per file. */
+function announceQueued(files, targetId) {
+  if (!files.length) return;
+  const name = files.length > 1 ? files[0].name + " + " + (files.length - 1) + " more" : files[0].name;
+  Transport.notifyAll({
+    type: "notify", name,
+    size: files.reduce((n, f) => n + (f.size || 0), 0),
+    mime: files[0].type || "application/octet-stream",
+    fromName: state.device.name, toIds: linkedIds(targetId), queued: true
+  });
+}
+
 async function sendSelected() {
   if (state.device.banned) { toast("danger", "Quarantined", "This device is blocked from sending."); return; }
   const files = state.selected.slice();
@@ -337,9 +378,10 @@ async function sendSelected() {
   if (!targetId) {
     // no device online right now — queue locally and auto-send on reconnect
     state.selected = []; renderSelected();
-    for (const f of files) state.outbox.push({ id: uid(), file: f, ts: Date.now() });
+    announceQueued(files, "*");
+    for (const f of files) state.outbox.push({ id: uid(), file: f, ts: Date.now(), notified: true });
     renderTransfers();
-    toast("info", "Queued", files.length + " file" + (files.length > 1 ? "s" : "") + " will send automatically when a linked device comes online.");
+    toast("info", "Queued", files.length + " file" + (files.length > 1 ? "s are" : " is") + " waiting. Your other devices have been alerted — sending starts as soon as one opens Streamlined.");
     return;
   }
   state.selected = []; renderSelected();
@@ -358,10 +400,10 @@ function flushOutbox() {
   const items = state.outbox.splice(0);
   renderTransfers();
   toast("good", "Device online", "Sending " + items.length + " queued file" + (items.length > 1 ? "s" : "") + "…");
-  (async () => { for (const it of items) await sendOneFile(it.file, "*"); })();
+  (async () => { for (const it of items) await sendOneFile(it.file, "*", { notified: !!it.notified }); })();
 }
 
-async function sendOneFile(file, targetId) {
+async function sendOneFile(file, targetId, opts) {
   // 1) SCAN PLAINTEXT BEFORE ENCRYPTION
   const verdict = await Scanner.scan(file);
   if (!verdict.allowed) {
@@ -376,19 +418,29 @@ async function sendOneFile(file, targetId) {
   const targets = targetId === "*"
     ? [...state.devices.values()].filter((d) => !d.me && !d.banned && d.online).map((d) => d.id)
     : [targetId].filter((id) => { const d = state.devices.get(id); return d && d.online && !d.banned; });
+  const alreadyAnnounced = !!(opts && opts.notified);
+  const announce = (toIds) => Transport.notifyAll({
+    type: "notify", name: file.name, size: file.size,
+    mime: file.type || "application/octet-stream", fromName: state.device.name, toIds
+  });
+
   if (!targets.length) {
+    // The chosen device dropped offline between picking it and sending. Alert
+    // it anyway (see announceQueued) and hold the file until it is back.
+    if (!alreadyAnnounced) announceQueued([file], targetId);
     // Re-queue instead of dropping the file on the floor.
-    state.outbox.push({ id: uid(), file, ts: Date.now() });
+    state.outbox.push({ id: uid(), file, ts: Date.now(), notified: true });
     renderTransfers();
-    toast("warn", "No devices online", '"' + file.name + '" stays queued and will send when a device reconnects.');
+    toast("warn", "Waiting for a device", '"' + file.name + '" is queued. Your other devices have been alerted — it sends as soon as one opens Streamlined.');
     return;
   }
 
   // Tell every paired device a file is entering the network so they can surface
   // a notification. notifyAll crosses both P2P and the signaling socket, so even
   // a device sitting in its minimal tray helper (no P2P) gets alerted. The
-  // transport drops our own echo, so the sender is never notified.
-  Transport.notifyAll({ type: "notify", name: file.name, size: file.size, mime: file.type || "application/octet-stream", fromName: state.device.name, toIds: targets });
+  // transport drops our own echo, so the sender is never notified. A file that
+  // was announced when it was queued is not announced a second time.
+  if (!alreadyAnnounced) announce(targets);
 
   for (const to of targets) {
     const tid = uid();
@@ -1951,6 +2003,7 @@ function init() {
     $("#scanBtn").addEventListener("click", startScan);
     $("#scanStop").addEventListener("click", stopScan);
   }
+  $("#tabNoticeClose").addEventListener("click", () => { $("#tabNotice").hidden = true; });
   $("#joinCode").addEventListener("keydown", (e) => { if (e.key === "Enter") doJoin(); });
   $("#leaveBtn").addEventListener("click", leaveNetwork);
 
@@ -2063,7 +2116,11 @@ function init() {
     }
   } catch { /* ignore */ }
   if (joinParam && /^[A-Z0-9]{6}$/.test(joinParam)) {
-    startNetwork(joinParam).then((ok) => { if (ok) toast("good", "Linked", "Joined network " + joinParam + "."); });
+    startNetwork(joinParam).then((ok) => {
+      if (!ok) return;
+      toast("good", "Linked", "Joined network " + joinParam + ".");
+      explainBrowserTabLink(joinParam);
+    });
     return;
   }
 
@@ -2072,6 +2129,7 @@ function init() {
     let last = null;
     try { last = localStorage.getItem("sl:lastCode"); } catch { /* ignore */ }
     if (last) startNetwork(last);
+    else retireIfHiddenBoot();     // nothing to rejoin: don't keep a hidden webview alive
   };
   if (detectShell() === "tauri") {
     tauriInvoke("get_active_room")
@@ -2084,9 +2142,16 @@ function init() {
 
 function openLinkModal() {
   // set the pane BEFORE opening so focus lands on a visible control
-  setSeg("create");
-  if (state.network) showCode(state.network.code);
-  else createFreshCode();
+  if (!state.network && isHandheld() && scanSupported()) {
+    // An unlinked phone is almost always here to JOIN a network shown on a
+    // bigger screen. Opening on "create" minted a brand-new network on the
+    // spot, which is the opposite of what scanning a code is for.
+    setSeg("join");
+  } else {
+    setSeg("create");
+    if (state.network) showCode(state.network.code);
+    else createFreshCode();
+  }
   openModal($("#linkScrim"));
 }
 function setSeg(which) {
@@ -2147,40 +2212,44 @@ async function consumeShared() {
 }
 
 /* ---- QR scanning (in-app) ----
-   Uses the platform BarcodeDetector where it exists (Chromium desktop +
-   Android). Elsewhere the button stays hidden — those users can point their
-   phone's own camera app at the code instead, which the deep link supports. */
+   Any device with a camera can scan from inside the app (see scan.js for why
+   that matters). A desktop shell has nothing to point at a code, so it stays
+   out of the way there. */
 let _scanStream = null, _scanStop = false;
-function scanSupported() { return typeof window !== "undefined" && "BarcodeDetector" in window; }
-
-function codeFromScan(raw) {
-  if (!raw) return null;
-  const m = /[?&]join=([A-Z0-9]{6})/i.exec(raw) || /^([A-Z0-9]{6})$/i.exec(raw.trim());
-  return m ? m[1].toUpperCase() : null;
-}
+function scanSupported() { return cameraAvailable() && detectShell() !== "tauri"; }
 
 async function startScan() {
   if (!scanSupported()) return;
   const video = $("#scanVideo");
   try {
     _scanStop = false;
-    _scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    _scanStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" } }, audio: false
+    });
     video.srcObject = _scanStream;
+    video.setAttribute("playsinline", "");   // iOS: stay inline instead of taking over the screen
     await video.play();
     $("#scanWrap").style.display = "grid";
     $("#scanBtn").style.display = "none";
-    const det = new window.BarcodeDetector({ formats: ["qr_code"] });
-    while (!_scanStop) {
-      try {
-        const hits = await det.detect(video);
-        const code = hits.map((h) => codeFromScan(h.rawValue)).find(Boolean);
-        if (code) { stopScan(); $("#joinCode").value = code; doJoin(); return; }
-      } catch { /* transient decode failure — keep looking */ }
-      await new Promise((r) => setTimeout(r, 250));
-    }
   } catch (e) {
     stopScan();
-    toast("warn", "Camera unavailable", "Allow camera access, or type the 6-character code instead.");
+    toast("warn", "Camera unavailable", "Allow camera access for Streamlined, or type the 6-character code instead.");
+    return;
+  }
+  let read;
+  try { read = await makeQrReader(video); }
+  catch (e) {
+    console.warn("QR reader unavailable", e);
+    stopScan();
+    toast("warn", "Scanner unavailable", "Type the 6-character code shown under the QR instead.");
+    return;
+  }
+  while (!_scanStop) {
+    try {
+      const code = (await read()).map(codeFromScan).find(Boolean);
+      if (code) { stopScan(); $("#joinCode").value = code; doJoin(); return; }
+    } catch { /* transient decode failure — keep looking */ }
+    await new Promise((r) => setTimeout(r, 200));
   }
 }
 function stopScan() {
@@ -2189,6 +2258,25 @@ function stopScan() {
   const v = $("#scanVideo"); if (v) v.srcObject = null;
   $("#scanWrap").style.display = "none";
   if (scanSupported()) $("#scanBtn").style.display = "inline-flex";
+}
+
+function isStandalone() {
+  try { return window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; }
+  catch { return false; }
+}
+
+/* A pairing link opened from a camera scan lands in the phone's browser. If the
+   app is ALSO installed on that phone, the installed copy has separate storage
+   and never hears about a link made here — so say so, plainly, instead of
+   letting the tab's "Linked" badge imply the job is done. */
+function explainBrowserTabLink(code) {
+  if (detectShell() !== "web" || isStandalone()) return;
+  if (!isHandheld()) return;
+  const bar = $("#tabNotice");
+  if (!bar) return;
+  $("#tabNoticeText").innerHTML =
+    "<strong>Linked in this browser tab.</strong> If Streamlined is also installed on this device, the installed app keeps its own separate data and is <em>not</em> linked yet. Open the app, tap <strong>Link device</strong>, then <strong>Scan QR code</strong> — or enter <strong>" + escapeHtml(code) + "</strong>.";
+  bar.hidden = false;
 }
 
 async function doJoin() {

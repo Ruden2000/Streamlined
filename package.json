@@ -1,7 +1,7 @@
 {
   "name": "streamlined",
   "private": true,
-  "version": "1.4.2",
+  "version": "1.4.3",
   "type": "module",
   "description": "Fast, private, end-to-end-encrypted file transfer.",
   "scripts": {
@@ -30,6 +30,7 @@
     "@capacitor/core": "^8.3.4",
     "@capacitor/local-notifications": "^8.2.0",
     "@capacitor/push-notifications": "^8.1.1",
-    "@tauri-apps/api": "^2.11.0"
+    "@tauri-apps/api": "^2.11.0",
+    "jsqr": "^1.4.0"
   }
 }

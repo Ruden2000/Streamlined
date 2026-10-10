@@ -36,7 +36,12 @@ jobs:
           body: |
             ## Streamlined ${{ github.ref_name }}
 
-            ### Privacy improvement in this release
+            ### Fixed in this release
+            - **Opening from the system tray flashed the window and closed it again (Windows).** If Streamlined had started automatically at sign-in, it kept believing it was still in that hidden start-up — so every window you opened from the tray immediately put itself away again. It looked like a crash; the app was actually hiding itself. Fixed.
+            - **Files sent to a device that wasn't open just sat there silently.** If your PC was resting in the tray (or the app was closed on your phone), a file sent to it was queued without ever alerting that device — so nothing prompted you to open it. Queued files now alert your other devices straight away, once per batch.
+            - **Devices linked by scanning the QR code didn't stay linked on phones.** Scanning with the phone's camera opens the link in the *browser*, and an installed copy of Streamlined keeps completely separate data — so the installed app never knew about the link. You can now scan from **inside the app** (Link device → Scan QR code), on iPhone as well as Android, and the browser now tells you plainly when a link was made in a browser tab rather than in your installed app.
+
+            ### Privacy improvement in the previous release
             - **Pending notification file names are no longer kept.** So a closed device can tell you *which* file arrived, the file's name was briefly held by the pairing service — but it was never cleaned up. It is now handed over once and deleted immediately, and discarded entirely if unclaimed after five minutes. File contents have never reached the server and still don't.
 
             ### Previously new
