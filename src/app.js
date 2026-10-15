@@ -1569,7 +1569,45 @@ function semverGt(a, b) {
   for (let i = 0; i < 3; i++) { if (pa[i] > pb[i]) return true; if (pa[i] < pb[i]) return false; }
   return false;
 }
+/* The Microsoft Store copy (MSIX) is updated by the Store and isn't allowed to
+   replace itself; it also can't use the registry-based "launch at startup".
+   It shows a plain note instead of controls that could never work. */
+let storeCopy = false;
+
+/* Desktop (direct-download build): the startup-launch setting plus the
+   one-time first-run prompt that explains it. */
+function setupStartupSetting() {
+  $("#startupSetting").style.display = "flex";
+  tauriInvoke("get_autostart").then((on) => { if (typeof on === "boolean") $("#startupToggle").checked = on; }).catch(() => {});
+  $("#startupToggle").addEventListener("change", async (e) => {
+    const on = e.target.checked;
+    try {
+      await tauriInvoke("set_autostart", { enable: on });
+      toast("good", on ? "Startup enabled" : "Startup disabled", on ? "Streamlined will open quietly in the tray when you sign in." : "Streamlined will no longer launch automatically.");
+    } catch (err) { e.target.checked = !on; toast("danger", "Couldn't update startup setting", String(err)); }
+  });
+  $("#startupYes").addEventListener("click", async () => {
+    try { await tauriInvoke("set_autostart", { enable: true }); $("#startupToggle").checked = true; toast("good", "Startup enabled", "Streamlined will open quietly in the tray when you sign in."); }
+    catch (err) { toast("danger", "Couldn't enable startup", String(err)); }
+    closeModal($("#startupScrim"));
+  });
+  $("#startupNo").addEventListener("click", () => closeModal($("#startupScrim")));
+  if (!localStorage.getItem("sl:askedAutostart")) {
+    localStorage.setItem("sl:askedAutostart", "1");
+    setTimeout(() => openModal($("#startupScrim")), 800);
+  }
+}
+
+function enterStoreMode() {
+  storeCopy = true;
+  $("#startupSetting").style.display = "none";
+  $("#checkUpdateBtn").style.display = "none";
+  $("#updateActions").style.display = "none";
+  $("#updateStatus").textContent = "This copy came from the Microsoft Store, which keeps it up to date automatically.";
+}
+
 async function checkForUpdates(manual) {
+  if (storeCopy) return;
   const statusEl = $("#updateStatus"), actions = $("#updateActions"), applyBtn = $("#applyUpdateBtn");
   if (statusEl) statusEl.textContent = "Checking for updates…";
   try {
@@ -1597,7 +1635,7 @@ async function checkForUpdates(manual) {
   updateRollbackUI();
 }
 function applyUpdate() {
-  if (!state.update || !state.update.latest) return;
+  if (storeCopy || !state.update || !state.update.latest) return;
   rememberPriorVersion(APP_VERSION);             // so we can offer rollback afterwards
   const shell = detectShell();
   if (shell === "web") {
@@ -1617,7 +1655,7 @@ function rememberPriorVersion(v) { try { localStorage.setItem("sl:prevVersion", 
 function getPriorVersion() { try { return localStorage.getItem("sl:prevVersion"); } catch { return null; } }
 function updateRollbackUI() {
   const btn = $("#rollbackBtn"), actions = $("#updateActions");
-  if (!btn) return;
+  if (!btn || storeCopy) return;
   btn.textContent = "Roll Back";
   btn.style.display = "inline-flex";
   if (actions) actions.style.display = "flex";
@@ -2068,31 +2106,21 @@ function init() {
     openLink(a.href);   // shell-aware: system browser on desktop, new tab elsewhere
   });
 
-  // desktop: startup-launch setting + one-time first-run prompt
+  // Desktop: the Store copy skips the startup setting and the self-updater;
+  // the direct-download copy gets both. Everywhere else just checks for updates.
   if (detectShell() === "tauri") {
-    $("#startupSetting").style.display = "flex";
-    tauriInvoke("get_autostart").then((on) => { if (typeof on === "boolean") $("#startupToggle").checked = on; }).catch(() => {});
-    $("#startupToggle").addEventListener("change", async (e) => {
-      const on = e.target.checked;
-      try {
-        await tauriInvoke("set_autostart", { enable: on });
-        toast("good", on ? "Startup enabled" : "Startup disabled", on ? "Streamlined will open quietly in the tray when you sign in." : "Streamlined will no longer launch automatically.");
-      } catch (err) { e.target.checked = !on; toast("danger", "Couldn't update startup setting", String(err)); }
-    });
-    $("#startupYes").addEventListener("click", async () => {
-      try { await tauriInvoke("set_autostart", { enable: true }); $("#startupToggle").checked = true; toast("good", "Startup enabled", "Streamlined will open quietly in the tray when you sign in."); }
-      catch (err) { toast("danger", "Couldn't enable startup", String(err)); }
-      closeModal($("#startupScrim"));
-    });
-    $("#startupNo").addEventListener("click", () => closeModal($("#startupScrim")));
-    if (!localStorage.getItem("sl:askedAutostart")) {
-      localStorage.setItem("sl:askedAutostart", "1");
-      setTimeout(() => openModal($("#startupScrim")), 800);
-    }
+    tauriInvoke("distribution")
+      .catch(() => "direct")
+      .then((channel) => {
+        if (channel === "store") { enterStoreMode(); return; }
+        setupStartupSetting();
+        checkForUpdates(false);   // silent check on launch
+      });
+  } else {
+    checkForUpdates(false);       // silent check on launch
   }
 
   renderAll();
-  checkForUpdates(false);   // silent check on launch
 
   // Desktop: after the window is recreated from the tray, the webview reloads
   // fresh — rejoin the network the background helper is still holding.

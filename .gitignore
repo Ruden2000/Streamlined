@@ -31,3 +31,8 @@ Thumbs.db
 
 # Claude Code internal
 .claude/
+
+# Generated in CI by scripts/configure-signing.ps1 (Windows code signing)
+src-tauri/tauri.windows.conf.json
+# Microsoft Store package output (scripts/build-msix.ps1)
+dist-msix/

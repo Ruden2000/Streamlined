@@ -129,9 +129,51 @@ fn clear_active_room(helper: State<'_, Helper>) {
     }
 }
 
+// ---- distribution channel ----------------------------------------------------
+
+/// True when this process runs from an MSIX package — i.e. the copy installed
+/// from the Microsoft Store. That copy is updated by the Store and must not
+/// replace itself, and its registry writes are virtualised, so the Run-key
+/// autostart the direct-download build uses would silently do nothing.
+#[cfg(target_os = "windows")]
+fn is_packaged() -> bool {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentPackageFullName(
+            package_full_name_length: *mut u32,
+            package_full_name: *mut u16,
+        ) -> i32;
+    }
+    // Asked with an empty buffer, a packaged process answers "buffer too
+    // small" (it has a name to return); an unpackaged one answers
+    // APPMODEL_ERROR_NO_PACKAGE (15700).
+    const ERROR_INSUFFICIENT_BUFFER: i32 = 122;
+    let mut len: u32 = 0;
+    let rc = unsafe { GetCurrentPackageFullName(&mut len, std::ptr::null_mut()) };
+    rc == ERROR_INSUFFICIENT_BUFFER
+}
+
+#[cfg(not(target_os = "windows"))]
+fn is_packaged() -> bool {
+    false
+}
+
+/// "store" for the Microsoft Store copy, "direct" for the GitHub installer.
+#[tauri::command]
+fn distribution() -> String {
+    let channel = if is_packaged() { "store" } else { "direct" };
+    channel.to_string()
+}
+
+const STORE_MANAGES_UPDATES: &str =
+    "This copy of Streamlined came from the Microsoft Store, which keeps it up to date.";
+
 // Download + install the latest signed update, then relaunch.
 #[tauri::command]
 async fn run_update(app: AppHandle) -> Result<bool, String> {
+    if is_packaged() {
+        return Err(STORE_MANAGES_UPDATES.into());
+    }
     use tauri_plugin_updater::UpdaterExt;
     let updater = app.updater().map_err(|e| e.to_string())?;
     match updater.check().await.map_err(|e| e.to_string())? {
@@ -278,6 +320,15 @@ mod tests {
     use std::path::Path;
 
     #[test]
+    fn an_unpackaged_process_is_the_direct_download_build() {
+        // `cargo test` never runs inside an MSIX package, so on Windows this
+        // exercises the real GetCurrentPackageFullName call and its
+        // "no package" answer; elsewhere it checks the non-Windows stub.
+        assert!(!super::is_packaged());
+        assert_eq!(super::distribution(), "direct");
+    }
+
+    #[test]
     fn hidden_boot_flag_is_one_shot() {
         use std::sync::atomic::Ordering;
         super::LAUNCHED_HIDDEN.store(true, Ordering::Relaxed);
@@ -390,12 +441,20 @@ fn reveal_saved_file(path: String) -> Result<(), String> {
 
 #[tauri::command]
 fn get_autostart(app: AppHandle) -> Result<bool, String> {
+    if is_packaged() {
+        return Ok(false); // the Run-key mechanism can't work from a package
+    }
     use tauri_plugin_autostart::ManagerExt;
     app.autolaunch().is_enabled().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 fn set_autostart(app: AppHandle, enable: bool) -> Result<(), String> {
+    if is_packaged() {
+        // Writing the Run key from inside a package "succeeds" into a private
+        // virtual registry and never takes effect — refuse instead of lying.
+        return Err("Launch at startup isn't available in the Microsoft Store version yet.".into());
+    }
     use tauri_plugin_autostart::ManagerExt;
     let al = app.autolaunch();
     if enable {
@@ -496,7 +555,8 @@ pub fn run() {
             open_saved_file,
             reveal_saved_file,
             launch_hidden,
-            retire_to_tray
+            retire_to_tray,
+            distribution
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {
