@@ -132,7 +132,8 @@ function onPeerClose(peerId) {
 /* ====================================================================
    NETWORKING — create / join / presence
    ==================================================================== */
-function randomCode() { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s = ""; for (let i = 0; i < 6; i++) s += A[Math.floor(Math.random() * A.length)]; return s; }
+// 32-symbol alphabet divides 256 evenly, so byte % 32 has no modulo bias.
+function randomCode() { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; return Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => A[b % 32]).join(""); }
 
 async function startNetwork(code) {
   if (!Crypto.ok) { toast("danger", "Encryption unavailable", "Run via http://localhost — see README."); return false; }
