@@ -226,13 +226,34 @@ async function handleTurn(env) {
   }
 }
 
+/* Which requests count against the per-client budget, and under what key.
+   Returns a string key to rate-limit by, or null to let the request through
+   uncounted. Room-addressed requests (WebSocket joins, /subscribe,
+   /fcm-register, /last-notify) are how a pairing code is guessed; /turn mints
+   paid TURN credentials. The client address is in the cf-connecting-ip header. */
+const ROOM_PATHS = new Set(["/subscribe", "/last-notify", "/fcm-register"]);
+export function rateLimitKey(request, url) {
+  const ip = request.headers.get("cf-connecting-ip");
+  if (!ip) return null;                          // Cloudflare always sets it; absent only in local dev
+  if (url.pathname === "/turn") return "turn:" + ip;   // own budget so TURN fetches don't eat into joins
+  if (request.headers.get("Upgrade") === "websocket" || ROOM_PATHS.has(url.pathname)) return "room:" + ip;
+  return null;                                   // the plain info page
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    const key = rateLimitKey(request, url);
+    if (key && env.RATE_LIMITER) {               // binding absent (e.g. older config) = no limit
+      const { success } = await env.RATE_LIMITER.limit({ key });
+      if (!success) return new Response("rate limited", { status: 429, headers: { ...CORS, "retry-after": "60" } });
+    }
+
     if (url.pathname === "/turn") return handleTurn(env);
 
     // Push subscription endpoints are routed to the room's Durable Object.
-    if (url.pathname === "/subscribe" || url.pathname === "/last-notify" || url.pathname === "/fcm-register") {
+    if (ROOM_PATHS.has(url.pathname)) {
       const room = url.searchParams.get("room") || "default";
       const stub = env.SIGNALING_ROOM.get(env.SIGNALING_ROOM.idFromName(room));
       return stub.fetch(request);

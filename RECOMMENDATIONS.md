@@ -28,14 +28,17 @@ Status: ✅ done · 🟡 partly done · ⬜ open
 2. 🟡 **Harden the key exchange.**
    *Done (1.4.0):* ephemeral P-256 ECDH with HKDF, the pairing code as salt, and a six-digit
    verification string per device. Pairing codes now come from `crypto.getRandomValues` (they
-   used `Math.random()` before; fixed after 1.4.3).
+   used `Math.random()` before; fixed after 1.4.3). The signalling Worker rate-limits each client
+   IP at its entry point (30 room requests/min across all rooms, `/turn` on its own 30/min budget),
+   so code guessing can't fan out across rooms.
    *Still open:*
    - The code is 6 characters from a 32-symbol alphabet (~30 bits). An attacker who sits in the
      middle can brute-force it offline, so the **verification string is what actually stops a
      MITM**. Consider prompting users to compare it the first time a device pairs, rather than
      only showing it.
-   - **No rate limiting or lockout** on the signalling Worker. Anyone who guesses a code can join
-     that room. Cap join attempts per IP and expire rooms.
+   - Rooms never expire, and a rate limit only slows guessing: a distributed attacker with many
+     IPs still gets through eventually. Expiring idle rooms (and their stored push subscriptions)
+     would shrink the target.
 
 3. ⬜ **CSAM detection: integrate a licensed service + mandated reporting.**
    `knownIllegalHashes` in `src/scanner.js` is intentionally empty. Integrate **PhotoDNA /

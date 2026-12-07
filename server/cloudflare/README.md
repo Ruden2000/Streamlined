@@ -41,3 +41,8 @@ VITE_SIGNALING_URL=wss://streamlined-signaling.<your-subdomain>.workers.dev npm 
 - **Rooms** are keyed by `idFromName(room)`, where `room` is the hashed pairing code — the server
   never sees the code itself or any file bytes.
 - **Cap:** 6 members per room, matching the device limit.
+- **Rate limit:** the `RATE_LIMITER` binding in `wrangler.toml` (Workers Rate Limiting API) gives each
+  client IP 30 room requests per minute — WebSocket joins plus `/subscribe`, `/fcm-register` and
+  `/last-notify`, counted across all rooms — and a separate 30/min for `/turn`. Over budget gets
+  `429`; the app's reconnect backoff retries on its own. Counts are per Cloudflare location, and
+  `rateLimitKey()` in `worker.js` decides what is counted.

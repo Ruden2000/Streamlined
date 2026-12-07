@@ -7,6 +7,14 @@ compatibility_date = "2024-09-23"
 VAPID_PUBLIC = "BCvoofClfzLCLp9Nezbfo3vyPnm8Bv8Ad38NA7UTjRe_PM6EeqZxj0FBTv9wXx1snw32mRqXJQJE4_tZv7Kxg_M"
 VAPID_SUBJECT = "mailto:ray.yabardental@gmail.com"
 
+# Per-client request budget (Workers Rate Limiting API). Slows pairing-code
+# guessing: each guess is a request to a different room, so only a limit at the
+# Worker entry, keyed by client, can see them. Counts are per Cloudflare location.
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 30, period = 60 }
+
 # Each pairing room is one Durable Object instance.
 [[durable_objects.bindings]]
 name = "SIGNALING_ROOM"
