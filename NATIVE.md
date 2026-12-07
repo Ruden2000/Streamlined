@@ -11,6 +11,11 @@ iPhone users currently run the PWA from the Home Screen; there is no native iOS 
 > origin is `localhost`, so without it the app would look for a signalling server on the device
 > itself. `npm run build` picks it up from [`.env.production`](.env.production), which points at the
 > deployed Cloudflare Worker; `npm run dev` ignores that file and uses `ws://localhost:8787`.
+>
+> The desktop app's Content Security Policy (`app.security.csp` in `src-tauri/tauri.conf.json`)
+> lists that Worker's host in `connect-src`. **If the signalling URL ever changes, change it there
+> too**, or the desktop app will be refused the connection. The policy blocks injected scripts;
+> `style-src` is excluded from Tauri's nonce injection because the UI uses inline `style=` attributes.
 
 ---
 

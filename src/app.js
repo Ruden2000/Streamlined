@@ -240,6 +240,8 @@ function leaveNetwork() {
 
 function registerDevice(d) {
   if (!d || d.id === state.device.id) return;
+  // A peer writes its own profile; only a known type may reach the device list.
+  d = { ...d, type: Object.hasOwn(DEVICE_ICONS, d.type) ? d.type : "desktop" };
   const known = state.devices.has(d.id);
   if (!known && countActive() >= MAX_DEVICES) { return; } // network full — ignore
   const prev = state.devices.get(d.id) || {};
@@ -534,6 +536,8 @@ async function onAccept(msg) {
 function onDecline(msg) {
   const rec = state.transfers.get(msg.tid);
   if (!rec) return;
+  // A reason means the receiver gave up mid-transfer: keep it retryable.
+  if (msg.reason && rec.status === "sending") { failTransfer(msg.tid, String(msg.reason)); return; }
   rec.status = "declined"; renderTransfers();
   toast("warn", "Declined", '"' + rec.name + '" was declined by ' + rec.peer + ".");
   setTimeout(() => { state.transfers.delete(msg.tid); renderTransfers(); }, 2500);
@@ -556,6 +560,7 @@ async function streamFile(rec) {
       // at 100% while nothing arrives.
       const peer = state.devices.get(rec.to);
       if (!peer || !peer.online) throw new Error("Lost connection to " + rec.peer);
+      if (rec.status !== "sending") throw new Error(rec.error || "Stopped");   // receiver gave up
       if (rec.bin) {
         const { iv, ct } = await Crypto.encryptRaw(key, buf);
         const frame = encodeFrame({ t: "c", tid: rec.id, off: offset, total, iv: bytesToB64(iv) }, ct);
@@ -617,6 +622,7 @@ function armReceiveWatchdog(tid) {
   clearTimeout(inc._stall);
   inc._stall = setTimeout(() => {
     if (!state.incoming.has(tid)) return;
+    tellSenderFailed(tid, "The receiving device stopped waiting");
     stashPartial(tid);                    // keep bytes so a retry can resume
     state.incoming.delete(tid);
     failTransfer(tid, "Sender stopped responding");
@@ -732,8 +738,16 @@ function ingestChunk(tid, off, bytes, total) {
   }
 }
 
+/* The sender can't see a receive fail; without this it streamed on and then
+   reported "Complete" for a file that never arrived. */
+function tellSenderFailed(tid, reason) {
+  const inc = state.incoming.get(tid);
+  if (inc) Transport.send({ type: "decline", _to: inc.meta.from, tid, reason });
+}
+
 function failReceive(tid, e) {
   console.warn("receive failed", e);
+  tellSenderFailed(tid, "The receiving device couldn't decrypt it");
   stashPartial(tid);
   state.incoming.delete(tid);
   failTransfer(tid, "Could not decrypt — transfer aborted");
@@ -791,9 +805,11 @@ async function onComplete(msg) {
   saveCopy(entry.id, blob);   // encrypted, in IndexedDB, capped by the setting
   // A nominated folder means "always put files there"; otherwise honour the
   // auto-save switch and use the normal download path.
+  // deliverFile falls back to a normal download when the folder write can't
+  // happen (too large, folder gone), so the file is never left nowhere.
   if (state.settings.saveFolder && folderSaveAvailable()) {
-    saveToFolder(blob, msg.name).then((path) => {
-      if (path) { entry.savedPath = path; saveHistory(); renderHistory(); }
+    deliverFile(blob, msg.name).then((res) => {
+      if (res.path) { entry.savedPath = res.path; saveHistory(); renderHistory(); }
     });
   } else if (state.settings.autoSave) saveBlobToDisk(blob, msg.name);
   state.incoming.delete(msg.tid);
@@ -967,12 +983,11 @@ function folderSaveAvailable() { return detectShell() === "tauri"; }
 
 /* Returns the full path it was written to, or null if it wasn't. */
 async function saveToFolder(blob, name) {
-  const dir = state.settings.saveFolder;
-  if (!dir || !folderSaveAvailable()) return null;
+  if (!state.settings.saveFolder || !folderSaveAvailable()) return null;
   if (blob.size > FOLDER_SAVE_MAX) return null;
   try {
     const b64 = bytesToB64(new Uint8Array(await blob.arrayBuffer()));
-    const path = await tauriInvoke("save_into_folder", { dir, name, b64 });
+    const path = await tauriInvoke("save_into_folder", { name, b64 });   // folder is held natively
     return path || null;
   } catch (e) { console.warn("folder save failed", e); return null; }
 }
@@ -1086,7 +1101,7 @@ function renderDevices() {
     row.innerHTML =
       '<div class="dv-ic">' + (DEVICE_ICONS[d.type] || DEVICE_ICONS.desktop) + '</div>' +
       '<div class="dv-meta"><div class="dv-name">' + escapeHtml(d.name) + '</div>' +
-      '<div class="dv-sub">' + status + " · " + d.type + sas + '</div></div>';
+      '<div class="dv-sub">' + status + " · " + escapeHtml(d.type) + sas + '</div></div>';
     // Trusting one device is safer than switching auto-accept on for everyone.
     if (!d.me && !d.banned) {
       const on = isTrusted(d.id);
@@ -2060,6 +2075,7 @@ function init() {
   $("#pickFolderSettingBtn").addEventListener("click", chooseSaveFolder);
   $("#clearFolderBtn").addEventListener("click", () => {
     state.settings.saveFolder = null; saveSettings(); renderSettings();
+    tauriInvoke("clear_save_folder").catch(() => {});
     toast("good", "Folder cleared", "Received files will go to your default Downloads folder.");
   });
   $("#soundToggle").addEventListener("change", (e) => { state.settings.sound = e.target.checked; saveSettings(); });
@@ -2110,6 +2126,11 @@ function init() {
   // Desktop: the Store copy skips the startup setting and the self-updater;
   // the direct-download copy gets both. Everywhere else just checks for updates.
   if (detectShell() === "tauri") {
+    // The native side owns the save folder; mirror it here for display. A folder
+    // chosen before 1.4.4 only lived in this page, so it has to be picked again.
+    tauriInvoke("get_save_folder").then((dir) => {
+      if ((dir || null) !== (state.settings.saveFolder || null)) { state.settings.saveFolder = dir || null; saveSettings(); renderSettings(); }
+    }).catch(() => {});
     tauriInvoke("distribution")
       .catch(() => "direct")
       .then((channel) => {

@@ -3,8 +3,10 @@
    pre-encryption)
    --------------------------------------------------------------------
    This demonstrates the MECHANISM. The blocklist below uses category
-   labels as illustrative, non-exploitable demo triggers (e.g. naming a
-   test file "trafficking.txt" will be blocked). In production this layer
+   label as an illustrative, non-exploitable demo trigger (naming a test
+   file "illegal-sample-block.txt" will be blocked). Real words such as
+   "trafficking" were removed: they appear in ordinary news and legal
+   documents, and a match quarantines the sender. In production this layer
    integrates vetted lists (NCMEC/Polaris/Thorn) and licensed perceptual-
    hash CSAM matching (PhotoDNA / Cloudflare CSAM Tool / Google CSAI),
    which require legal authorization and mandated NCMEC reporting.
@@ -14,8 +16,8 @@ import { Crypto } from "./crypto.js";
 import { bytesToB64 } from "./util.js";
 
 export const Scanner = {
-  // Illustrative category triggers only — NOT a real detection list.
-  blocklist: ["csam", "child-sexual", "child-exploitation", "trafficking", "illegal-sample-block"],
+  // Test trigger only — NOT a real detection list (see the header).
+  blocklist: ["illegal-sample-block"],
   knownIllegalHashes: new Set(), // production: populated from licensed hash database. Intentionally empty.
 
   async perceptualHashStub(file) {

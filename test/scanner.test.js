@@ -15,27 +15,34 @@ describe("Scanner.scan", () => {
   });
 
   it("blocks a filename containing a blocked term", async () => {
-    const v = await Scanner.scan(file("trafficking-notes.txt", "x", "text/plain"));
+    const v = await Scanner.scan(file("illegal-sample-block-notes.txt", "x", "text/plain"));
     expect(v.allowed).toBe(false);
     expect(v.category).toBe("keyword");
-    expect(v.reasons.join(" ")).toMatch(/trafficking/);
+    expect(v.reasons.join(" ")).toMatch(/illegal-sample-block/);
+  });
+
+  it("does not block ordinary documents that mention serious topics", async () => {
+    // A match quarantines the sender, so everyday words must never trigger it.
+    const article = "Report on human trafficking and CSAM prevention policy.";
+    const v = await Scanner.scan(file("trafficking-report.txt", article, "text/plain"));
+    expect(v.allowed).toBe(true);
   });
 
   it("blocks blocked terms found in text content", async () => {
-    const v = await Scanner.scan(file("notes.txt", "contains csam reference", "text/plain"));
+    const v = await Scanner.scan(file("notes.txt", "contains illegal-sample-block reference", "text/plain"));
     expect(v.allowed).toBe(false);
     expect(v.reasons.join(" ")).toMatch(/content matched/i);
   });
 
   it("does not read content of non-textual files for keywords", async () => {
     // a binary file whose bytes spell a blocked term should not be text-scanned
-    const v = await Scanner.scan(file("photo.jpg", "csam", "image/jpeg"));
+    const v = await Scanner.scan(file("photo.jpg", "illegal-sample-block", "image/jpeg"));
     expect(v.allowed).toBe(true); // image path uses hash stub (empty set), not text
   });
 
   it("skips scanning entirely when disabled, and flags it", async () => {
     state.settings.scanning = false;
-    const v = await Scanner.scan(file("trafficking.txt", "csam", "text/plain"));
+    const v = await Scanner.scan(file("illegal-sample-block.txt", "illegal-sample-block", "text/plain"));
     expect(v.allowed).toBe(true);
     expect(v.skipped).toBe(true);
   });

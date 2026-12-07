@@ -220,7 +220,41 @@ fn open_external(url: String) -> Result<(), String> {
 
 // ---- save-to-folder ----------------------------------------------------------
 
-/// Ask the user for a destination folder. Returns None if they cancel.
+// The save folder is kept here, not in the webview: only the native folder
+// picker can set it, so script running in the page can never aim a file write
+// (or an "open") at some other folder, such as the Windows Startup folder.
+fn save_folder_record(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join("save_folder.txt"))
+}
+
+fn stored_save_folder(app: &AppHandle) -> Option<std::path::PathBuf> {
+    let text = std::fs::read_to_string(save_folder_record(app)?).ok()?;
+    let dir = std::path::PathBuf::from(text.trim());
+    if dir.is_dir() {
+        Some(dir)
+    } else {
+        None
+    }
+}
+
+/// True when `path` resolves to somewhere inside `root`.
+fn is_inside(root: &std::path::Path, path: &std::path::Path) -> bool {
+    match (root.canonicalize(), path.canonicalize()) {
+        (Ok(r), Ok(p)) => p.starts_with(r),
+        _ => false,
+    }
+}
+
+fn require_inside_save_folder(app: &AppHandle, path: &std::path::Path) -> Result<(), String> {
+    let root = stored_save_folder(app).ok_or("no save folder is chosen")?;
+    if is_inside(&root, path) {
+        Ok(())
+    } else {
+        Err("only files saved into your save folder can be opened here".into())
+    }
+}
+
+/// Ask the user for a destination folder and remember it. None if they cancel.
 #[tauri::command]
 async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
@@ -228,20 +262,39 @@ async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
     app.dialog().file().pick_folder(move |p| {
         let _ = tx.send(p);
     });
-    let picked = rx.await.map_err(|e| e.to_string())?;
-    Ok(picked.map(|p| p.to_string()))
+    let Some(picked) = rx.await.map_err(|e| e.to_string())? else {
+        return Ok(None);
+    };
+    let dir = picked.to_string();
+    let record = save_folder_record(&app).ok_or("no app config folder")?;
+    if let Some(parent) = record.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&record, &dir).map_err(|e| e.to_string())?;
+    Ok(Some(dir))
 }
 
-/// Write a received file into `dir`. `b64` is the file's bytes, base64-encoded.
+/// The folder chosen with pick_folder, if it still exists.
 #[tauri::command]
-fn save_into_folder(dir: String, name: String, b64: String) -> Result<String, String> {
-    use base64::{engine::general_purpose::STANDARD, Engine};
-    use std::path::{Path, PathBuf};
+fn get_save_folder(app: AppHandle) -> Option<String> {
+    stored_save_folder(&app).map(|d| d.to_string_lossy().to_string())
+}
 
-    let dir_path = PathBuf::from(&dir);
-    if !dir_path.is_dir() {
-        return Err("save folder is not available".into());
+#[tauri::command]
+fn clear_save_folder(app: AppHandle) {
+    if let Some(record) = save_folder_record(&app) {
+        let _ = std::fs::remove_file(record);
     }
+}
+
+/// Write a received file into the chosen save folder. `b64` is the file's
+/// bytes, base64-encoded.
+#[tauri::command]
+fn save_into_folder(app: AppHandle, name: String, b64: String) -> Result<String, String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use std::path::Path;
+
+    let dir_path = stored_save_folder(&app).ok_or("save folder is not available")?;
 
     let rel = safe_relative_path(&name)?;
     let mut target = dir_path.join(&rel);
@@ -378,6 +431,19 @@ mod tests {
     }
 
     #[test]
+    fn only_paths_inside_the_save_folder_count() {
+        let root = std::env::temp_dir().join(format!("sl-inside-{}", std::process::id()));
+        let inner = root.join("sub");
+        std::fs::create_dir_all(&inner).unwrap();
+        let file = inner.join("a.txt");
+        std::fs::write(&file, b"x").unwrap();
+        assert!(super::is_inside(&root, &file));
+        assert!(!super::is_inside(&root, &std::env::temp_dir()), "the parent is outside");
+        assert!(!super::is_inside(&root, &root.join("..").join("elsewhere.txt")), "missing or escaping paths fail");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn a_leading_slash_stays_relative() {
         // "/a/b.txt" must land at a/b.txt INSIDE the chosen folder, not at the
         // filesystem root.
@@ -387,12 +453,13 @@ mod tests {
 
 /// Open a saved file with whatever application handles it.
 #[tauri::command]
-fn open_saved_file(path: String) -> Result<(), String> {
+fn open_saved_file(app: AppHandle, path: String) -> Result<(), String> {
     use std::path::Path;
     let p = Path::new(&path);
     if !p.is_file() {
         return Err("that file is no longer there".into());
     }
+    require_inside_save_folder(&app, p)?;
     // explorer.exe receives the path as a single argument, so there is no shell
     // to reinterpret anything inside it.
     #[cfg(target_os = "windows")]
@@ -414,12 +481,13 @@ fn open_saved_file(path: String) -> Result<(), String> {
 
 /// Reveal a saved file in the file manager, selected.
 #[tauri::command]
-fn reveal_saved_file(path: String) -> Result<(), String> {
+fn reveal_saved_file(app: AppHandle, path: String) -> Result<(), String> {
     use std::path::Path;
     let p = Path::new(&path);
     if !p.exists() {
         return Err("that file is no longer there".into());
     }
+    require_inside_save_folder(&app, p)?;
     #[cfg(target_os = "windows")]
     {
         std::process::Command::new("explorer")
@@ -551,6 +619,8 @@ pub fn run() {
             get_autostart,
             set_autostart,
             pick_folder,
+            get_save_folder,
+            clear_save_folder,
             save_into_folder,
             open_saved_file,
             reveal_saved_file,

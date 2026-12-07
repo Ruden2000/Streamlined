@@ -171,9 +171,11 @@ as Apple's 2021 client-side-scanning proposal: it raises the bar but a modified 
 it, and it carries civil-liberties considerations. Whether to list the app publicly is a conscious
 product and legal decision (ROADMAP Phase 5; `docs/STORE.md`).
 
-`Scanner.blocklist` holds only illustrative **category labels** (`csam`, `trafficking`, …) so the
-mechanism is testable — it is not a real detection list. Try it by naming a test file
-`trafficking-notes.txt`: it is blocked before encryption and logged under **Security**.
+`Scanner.blocklist` holds a single test trigger, `illegal-sample-block`, so the mechanism is
+testable — it is not a real detection list. Everyday words such as "trafficking" were removed
+because they appear in ordinary documents and a match quarantines the sender. Try it by naming a
+test file `illegal-sample-block.txt`: it is blocked before encryption and logged under
+**Security**.
 
 ---
 
