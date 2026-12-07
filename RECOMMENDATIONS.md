@@ -1,70 +1,115 @@
 # Streamlined — Optimizations & Improvements (prioritized)
 
-This is a recommendation backlog. **Nothing here is implemented yet** — awaiting your approval on
-what to pursue. Tiers: **P0** = required to be a real cross-device product, **P1** = important
-hardening/quality, **P2** = polish & growth.
+Recommendation backlog, last reviewed against the code at **v1.4.3**. Tiers: **P0** = required
+for a real cross-device product, **P1** = security, reliability and performance, **P2** = UX and
+growth. Item numbers are stable so older references still point at the right thing.
+
+Status: ✅ done · 🟡 partly done · ⬜ open
+
+---
+
+## Done so far
+
+| # | Item | Shipped in |
+|---|---|---|
+| 1 | WebRTC DataChannel transport + signalling server (Node dev, Cloudflare Worker prod) | first release |
+| 5 | Forward secrecy (ephemeral ECDH per session) | 1.4.0 |
+| 8 | Backpressure via `bufferedAmount` | first release |
+| 9 | Resumable / retryable transfers | 1.2.0 |
+| 10 | Large receives fold into disk-backed blobs instead of memory; desktop writes to a chosen folder | 1.2.0, 1.3.2 |
+| 14 | PWA: installable, service worker, manifest + icons; Web Share Target | first release; share target 1.3.0 |
 
 ---
 
 ## P0 — Required for a real product
 
-1. **Real cross-device transport (WebRTC).**
-   The prototype links tabs in one browser via BroadcastChannel. Replace with **WebRTC
-   DataChannels** + a minimal **WebSocket signaling server** (exchanges SDP/ICE only — never file
-   bytes). This is the single biggest gap between prototype and product.
+1. ✅ **Real cross-device transport (WebRTC).** Done — see above.
 
-2. **Harden the key exchange.**
-   A 6-character code is ~30 bits of entropy — brute-forceable by anyone who can reach the signaling
-   channel. Move to a **PAKE (e.g. SPAKE2)** or **ephemeral ECDH** with a **short-authentication-
-   string** the user confirms on both devices. Keep the short code only as a UX layer over a strong
-   exchange. Rate-limit and lock out pairing attempts.
+2. 🟡 **Harden the key exchange.**
+   *Done (1.4.0):* ephemeral P-256 ECDH with HKDF, the pairing code as salt, and a six-digit
+   verification string per device. Pairing codes now come from `crypto.getRandomValues` (they
+   used `Math.random()` before; fixed after 1.4.3).
+   *Still open:*
+   - The code is 6 characters from a 32-symbol alphabet (~30 bits). An attacker who sits in the
+     middle can brute-force it offline, so the **verification string is what actually stops a
+     MITM**. Consider prompting users to compare it the first time a device pairs, rather than
+     only showing it.
+   - **No rate limiting or lockout** on the signalling Worker. Anyone who guesses a code can join
+     that room. Cap join attempts per IP and expire rooms.
 
-3. **CSAM detection: integrate a licensed service + mandated reporting.**
-   The current hash matcher is an empty stub. Integrate **PhotoDNA / Cloudflare CSAM Scanning Tool /
-   Thorn Safer / Google CSAI Match** (all require authorization), and implement legally-reviewed
-   **NCMEC reporting** (US: 18 U.S.C. §2258A). This has real legal weight — involve counsel before
-   launch.
+3. ⬜ **CSAM detection: integrate a licensed service + mandated reporting.**
+   `knownIllegalHashes` in `src/scanner.js` is intentionally empty. Integrate **PhotoDNA /
+   Cloudflare CSAM Scanning Tool / Thorn Safer / Google CSAI Match** (all require authorization) and
+   legally reviewed **NCMEC reporting** (US: 18 U.S.C. §2258A). Involve counsel before any public
+   listing (`docs/STORE.md`).
 
-4. **Move ban enforcement server-side.**
-   The broadcast "quarantine" is advisory; a modified client can ignore it. Enforce IP/account bans
-   on the signaling/relay server so a flagged device genuinely cannot pair or relay.
+4. ⬜ **Move ban enforcement server-side.**
+   The broadcast "quarantine" is still advisory; the Worker has no ban logic, so a modified client
+   can ignore it. Enforce bans on the signalling/relay side so a flagged device can't pair or relay.
 
 ---
 
 ## P1 — Security, reliability, performance
 
-5. **Forward secrecy** — derive a fresh ephemeral session key per pairing/transfer (ECDH ratchet)
-   so a leaked code can't decrypt past or future sessions.
-6. **Whole-file integrity manifest** — alongside per-chunk AES-GCM tags, send a signed manifest
-   (total size + SHA-256) so truncation/reordering/tampering is detectable end-to-end.
-7. **Device authentication & approval** — per-device keypairs + explicit "approve new device"
-   (trust-on-first-use with verification), instead of trusting anyone holding the code.
-8. **Flow control / backpressure** — the sender currently streams chunks without acks; honor
-   WebRTC `bufferedAmount` (or a sliding-window ack scheme) to avoid overwhelming the channel on
-   large files.
-9. **Resumable transfers** — persist offsets to retry/resume after a drop instead of restarting.
-10. **Stream to disk for large files** — use the **File System Access API** (`showSaveFilePicker`)
-    and Web Streams instead of buffering whole files + base64 in memory.
-11. **Offload crypto/hashing to a Web Worker** — keeps the UI smooth on multi-GB files.
-12. **Harden history-at-rest** — store in **IndexedDB** (size + binary blobs), and encrypt with a
-    key that isn't derived *solely* from the pairing code (add an optional device passphrase), plus
-    auto-expiry and a "panic wipe".
-13. **False-positive handling** — scanning needs a review/appeal path and a server-managed,
-    versioned corpus; over-blocking legitimate files is a real product risk.
+5. ✅ **Forward secrecy.** Done in 1.4.0.
+
+6. ⬜ **Whole-file integrity manifest.** Per-chunk AES-GCM tags catch tampering within a chunk, but
+   there is no whole-file SHA-256 or signed manifest, so dropped or reordered chunks aren't detected
+   end to end.
+
+7. 🟡 **Device authentication & approval.**
+   *Done:* "trusted devices" (1.3.0), which lets a specific device's offers be auto-accepted.
+   *Still open:* long-lived per-device keypairs and an explicit "approve new device" step
+   (trust-on-first-use with verification). Today anyone holding the code can join.
+
+8. ✅ **Flow control / backpressure.** Done.
+
+9. ✅ **Resumable transfers.** Done in 1.2.0.
+
+10. ✅ **Stream to disk for large files.** Done for receives (disk-backed blobs, IndexedDB) and the
+    desktop app (chosen save folder). On the web the File System Access API
+    (`showSaveFilePicker`) isn't used; add it only if browser downloads prove limiting.
+
+11. ⬜ **Offload crypto/hashing to a Web Worker.** All encryption still runs on the main thread.
+
+12. 🟡 **Harden history-at-rest.**
+    *Done:* history records are encrypted in `localStorage`; re-downloadable copies moved to
+    IndexedDB (`src/store.js`), also encrypted.
+    *Still open:* the at-rest key is still derived from the pairing code alone. Add an optional
+    device passphrase, auto-expiry, and a "panic wipe".
+
+13. ⬜ **False-positive handling.** Blocked files have no review or appeal path, and the blocklist
+    is a hard-coded demo list rather than a server-managed, versioned corpus.
+
+---
 
 ## P2 — UX, accessibility, growth
 
-14. **PWA** — installable app, offline shell, manifest + icons, and a **Web Share Target** so mobile
-    "Share → Streamlined" works.
-15. **Accessibility pass** — modal focus traps, ARIA live regions for transfer/toast updates, full
-    keyboard nav, `prefers-reduced-motion`, contrast audit.
-16. **Richer transfer UI** — transfer **speed + ETA**, overall batch progress, per-file status, and
-    **cancel** mid-transfer.
-17. **Quality-of-life** — paste-to-send, drag a file directly onto a device, trusted-device memory,
-    device avatars, optional pre-encryption compression.
-18. **Internationalization** (i18n) and a copy/tone pass.
-19. **Test suite** — unit tests for the QR encoder (encode→decode round-trip), crypto, and scanner;
-    **Playwright** E2E across two browser contexts for a real transfer; fuzz chunk reassembly.
+14. ✅ **PWA + Web Share Target.** Done.
+
+15. 🟡 **Accessibility pass.**
+    *Done:* dialogs trap Tab focus, close on Escape, and restore focus; toasts and the clipboard
+    view are `aria-live` regions; the drop zone is keyboard-operable.
+    *Still open:* `prefers-reduced-motion` (no rule in `styles.css`), a full keyboard-navigation
+    pass, and a contrast audit.
+
+16. 🟡 **Richer transfer UI.**
+    *Done:* speed and ETA (1.3.0), Download all (1.3.2).
+    *Still open:* **cancel** a transfer mid-way.
+
+17. 🟡 **Quality-of-life.**
+    *Done:* paste-to-send and folders (1.1.9), trusted-device memory and photo shrinking before send
+    (1.3.0), folder structure preserved (1.4.1).
+    *Still open:* drop a file directly onto a specific device (today there is one drop zone),
+    device avatars, and general pre-encryption compression (only photos are shrunk).
+
+18. ⬜ **Internationalization (i18n)** and a copy/tone pass. UI strings are hard-coded English.
+
+19. 🟡 **Test suite.**
+    *Done:* Vitest covers crypto, QR, QR scanning, the scanner, transport, reconnect, session,
+    signalling, FCM and VAPID (`test/`), and runs in CI and before every release.
+    *Still open:* a **Playwright** end-to-end test across two browser contexts doing a real
+    transfer, and fuzzing chunk reassembly.
 
 ---
 
@@ -74,4 +119,5 @@ hardening/quality, **P2** = polish & growth.
 encryption with content blocking, but it's bypassable and carries civil-liberties concerns (the
 Apple-2021 debate). Decide explicitly: ship client-side scanning, scan only on the recipient,
 restrict scanning to specific contexts, or treat it as policy + reporting rather than prevention.
-Whichever way, document it in a public transparency note.
+Whichever way, document it in a public transparency note. This decision still gates any public
+store listing (`ROADMAP.md` Phase 5, `docs/STORE.md`).

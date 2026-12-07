@@ -62,7 +62,7 @@ Streamline/
 │  ├─ crypto.js          ECDH/HKDF + AES-256-GCM via Web Crypto
 │  ├─ scanner.js         client-side, pre-encryption content scanning
 │  ├─ qr.js, scan.js     QR generation (local) and camera scanning (jsQR)
-│  ├─ store.js           IndexedDB-backed history and blobs
+│  ├─ store.js           IndexedDB store for encrypted re-downloadable copies
 │  ├─ config.js          signalling URL, ICE/TURN, version, update + site URLs
 │  ├─ state.js, util.js  shared state/constants, DOM and format helpers
 │  └─ styles.css
@@ -120,8 +120,9 @@ npm run tauri:build  # installers in src-tauri/target/release/bundle
 
 You don't need local toolchains for releases: pushing a `v*` tag runs the **Release** workflow,
 which tests, deploys the site to Cloudflare Pages, builds the signed APK, and builds the Windows
-installers (Azure Artifact Signing) plus the Store MSIX. Toolchain prerequisites for building
-locally are in [`NATIVE.md`](NATIVE.md).
+installers. Authenticode signing (Azure Artifact Signing) and the Store MSIX switch on once their
+secrets/variables exist. The secrets list and local toolchain prerequisites are in
+[`NATIVE.md`](NATIVE.md).
 
 ### Deploying the signalling Worker
 
@@ -151,7 +152,7 @@ pass on `main`, then tag `vX.Y.Z`. Don't overlap releases.
 | WebRTC P2P transport, backpressure, resume/retry | ✅ real |
 | Cloudflare signalling Worker + TURN credentials | ✅ deployed |
 | Closed-app notifications (Web Push, FCM, desktop helper) | ✅ real |
-| History, encrypted at rest, in IndexedDB | ✅ real |
+| History encrypted at rest (records in `localStorage`, file copies in IndexedDB) | ✅ real |
 | QR pairing (generated locally, scannable by any camera app) | ✅ real |
 | Windows code signing + Store package | ⚙️ wired, dormant until Azure/Store secrets are added (see `docs/STORE.md`) |
 | Android store listing | ⚠️ needs Play Console account and the PWABuilder fingerprint in `assetlinks.json` |
