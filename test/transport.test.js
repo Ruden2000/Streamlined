@@ -69,3 +69,38 @@ describe("WebRTC notify relay", () => {
     expect(got[0].name).toBe("report.pdf");
   });
 });
+
+describe("route() reports the ICE path", () => {
+  const statsOf = (entries) => { const m = new Map(entries.map((e) => [e.id, e])); return m; };
+  const peerWith = (stats) => ({ open: true, pc: { getStats: async () => stats } });
+  const make = () => new WebRTCTransport({ selfId: "self", room: "r", signalingUrl: "ws://x" });
+
+  it("says relay when either end of the selected pair is a TURN candidate", async () => {
+    const t = make();
+    t.peers.set("p", peerWith(statsOf([
+      { id: "T", type: "transport", selectedCandidatePairId: "CP" },
+      { id: "CP", type: "candidate-pair", localCandidateId: "L", remoteCandidateId: "R" },
+      { id: "L", type: "local-candidate", candidateType: "relay" },
+      { id: "R", type: "remote-candidate", candidateType: "srflx" }
+    ])));
+    expect(await t.route("p")).toBe("relay");
+  });
+
+  it("says direct for host/srflx pairs, found via the nominated pair when no transport stat", async () => {
+    const t = make();
+    t.peers.set("p", peerWith(statsOf([
+      { id: "CP", type: "candidate-pair", nominated: true, state: "succeeded", localCandidateId: "L", remoteCandidateId: "R" },
+      { id: "L", type: "local-candidate", candidateType: "host" },
+      { id: "R", type: "remote-candidate", candidateType: "srflx" }
+    ])));
+    expect(await t.route("p")).toBe("direct");
+  });
+
+  it("is null for an unknown or closed peer, and local for same-browser tabs", async () => {
+    const t = make();
+    expect(await t.route("nobody")).toBeNull();
+    t.peers.set("p", { open: false, pc: { getStats: async () => new Map() } });
+    expect(await t.route("p")).toBeNull();
+    expect(await new BroadcastTransport({ selfId: "a", room: "r" }).route("x")).toBe("local");
+  });
+});

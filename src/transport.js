@@ -46,6 +46,7 @@ class BaseTransport {
   // inflated ~33% by base64 or copied through JSON.
   sendRaw() { return false; }
   isLive() { return true; }   // local-only backends are always reachable
+  async route() { return "local"; }   // same-browser tabs: no network path at all
   resume() {}
   // Default: a broadcast notify is just a normal broadcast (BroadcastChannel
   // backend). WebRTCTransport overrides this to also cross the signaling socket.
@@ -302,6 +303,24 @@ export class WebRTCTransport extends BaseTransport {
     if (peerId && peerId !== "*") { const p = this.peers.get(peerId); return p && p.dc ? p.dc.bufferedAmount : 0; }
     let max = 0; for (const p of this.peers.values()) if (p.dc) max = Math.max(max, p.dc.bufferedAmount);
     return max;
+  }
+
+  // "direct" or "relay" (TURN) for a peer's live connection, read from the
+  // selected ICE candidate pair; null while unknown. Read-only: it never
+  // influences routing, it only reports what ICE chose.
+  async route(peerId) {
+    if (this.fallback) return "local";
+    const p = this.peers.get(peerId);
+    if (!p || !p.open || !p.pc || !p.pc.getStats) return null;
+    try {
+      const stats = await p.pc.getStats();
+      let pair = null;
+      stats.forEach((s) => { if (s.type === "transport" && s.selectedCandidatePairId) pair = stats.get(s.selectedCandidatePairId) || pair; });
+      if (!pair) stats.forEach((s) => { if (s.type === "candidate-pair" && s.nominated && s.state === "succeeded") pair = s; });
+      if (!pair) return null;
+      const ends = [stats.get(pair.localCandidateId), stats.get(pair.remoteCandidateId)];
+      return ends.some((c) => c && c.candidateType === "relay") ? "relay" : "direct";
+    } catch { return null; }
   }
 
   stop() {

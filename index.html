@@ -3,264 +3,307 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<meta name="theme-color" content="#0b1020" />
+<meta name="theme-color" content="#d42a20" />
 <meta name="description" content="Streamlined transfers files directly between your devices with end-to-end AES-256 encryption. No account, no cloud storage, no file-size limits." />
 <title>Streamlined — Fast, private file transfer</title>
 <link rel="stylesheet" href="./src/styles.css" />
 </head>
-<body>
-<div class="app">
-  <!-- ============ TOP BAR ============ -->
-  <header class="topbar">
-    <div class="brand">
-      <div class="logo" id="brandLogo">
-        <!-- logo.png will be used if present; falls back to this mark -->
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h13"/><path d="M11 6l6 6-6 6"/><path d="M21 5v14"/></svg>
-      </div>
-      <div>
-        <h1>Streamlined</h1>
-        <div class="tag">Fast, private, end-to-end encrypted transfer</div>
-      </div>
-    </div>
-    <div class="spacer"></div>
-    <span class="pill" id="netPill"><span class="dot"></span><span id="netLabel">Not linked</span></span>
-    <button class="icon-btn" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="themeIcon"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+<body data-net="none" data-tab="overview">
+<!-- ============ BAND: brand + the line of linked devices ============ -->
+<header class="band">
+  <div class="brand">
+    <span class="logo" id="brandLogo" aria-hidden="true">
+      <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="4" fill="#d42a20"/><path d="M8 16h16" stroke="#fff" stroke-width="3"/><circle cx="8" cy="16" r="4.5" fill="#fff"/><circle cx="24" cy="16" r="3.5" fill="#d42a20" stroke="#fff" stroke-width="2.5"/></svg>
+    </span>
+    <span class="wordmark">Streamlined</span>
+  </div>
+  <ol class="line" id="lineStations" aria-label="Your linked devices"></ol>
+  <span class="pill" id="netPill"><span class="dot"></span><span id="netLabel">Not linked</span></span>
+  <button class="icon-btn" id="themeBtn" title="Switch light or dark" aria-label="Switch light or dark">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" id="themeIcon"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+  </button>
+</header>
+
+<div class="shell">
+  <!-- ============ NAV: side rail on desktop, tab bar on phones ============ -->
+  <nav class="rail tabs" role="tablist" aria-label="Sections" aria-orientation="vertical">
+    <button class="tab active" data-tab="overview" role="tab" id="tab-overview" aria-controls="pane-overview" aria-selected="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="12" r="2.5"/><path d="M7.5 12h9"/></svg>
+      <span>Overview</span>
     </button>
-  </header>
+    <button class="tab" data-tab="devices" role="tab" id="tab-devices" aria-controls="pane-devices" aria-selected="false" tabindex="-1">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><rect x="2" y="4" width="14" height="10" rx="1"/><path d="M6 18h6"/><rect x="18" y="8" width="4.5" height="12" rx="1"/></svg>
+      <span>Devices</span>
+    </button>
+    <button class="tab" data-tab="history" role="tab" id="tab-history" aria-controls="pane-history" aria-selected="false" tabindex="-1">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20V4M3.5 7.5 7 4l3.5 3.5M17 4v16M13.5 16.5 17 20l3.5-3.5"/></svg>
+      <span>Transfers</span>
+    </button>
+    <button class="tab" data-tab="clipboard" role="tab" id="tab-clipboard" aria-controls="pane-clipboard" aria-selected="false" tabindex="-1">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><rect x="5" y="4" width="14" height="17" rx="1.5"/><path d="M9 4V2.8h6V4M8.5 10h7M8.5 14h7M8.5 18h4"/></svg>
+      <span>Clipboard</span>
+    </button>
+    <button class="tab" data-tab="settings" role="tab" id="tab-settings" aria-controls="pane-settings" aria-selected="false" tabindex="-1">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M3 7h10M17 7h4M3 17h4M11 17h10"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+      <span>Settings</span>
+    </button>
+    <button class="tab" data-tab="incidents" role="tab" id="tab-incidents" aria-controls="pane-incidents" aria-selected="false" tabindex="-1">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>
+      <span>Security<span class="long"> &amp; privacy</span></span>
+    </button>
+  </nav>
 
-  <div class="warnbar" id="cryptoWarn">
-    ⚠ Web Crypto is unavailable on this origin (likely opened via <code>file://</code>). Encryption and multi-tab linking need a secure origin — run the included local server (see README) and open <code>http://localhost:8080</code>.
-  </div>
-
-  <div class="infobar" id="tabNotice" role="status" hidden>
-    <span id="tabNoticeText"></span>
-    <button class="x-btn" id="tabNoticeClose" aria-label="Dismiss this notice">✕</button>
-  </div>
-
-  <div class="grid">
-    <!-- ============ LEFT: SEND / TRANSFERS ============ -->
-    <div>
-      <section class="card">
-        <h2>Send files</h2>
-        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose files to send">
-          <div class="dz-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 9l5-5 5 5"/><path d="M12 4v12"/></svg>
-          </div>
-          <p><strong>Drop files here</strong> or click to browse</p>
-          <p class="muted">Any file type · multi-select · batch transfer</p>
-          <p class="muted paste-hint">or press <kbd>Ctrl</kbd>+<kbd>V</kbd> to send whatever you copied</p>
-          <input type="file" id="fileInput" multiple hidden />
-          <input type="file" id="folderInput" webkitdirectory directory multiple hidden />
-        </div>
-        <div class="dz-actions">
-          <button class="btn ghost sm" id="pickFilesBtn" type="button">Choose files</button>
-          <button class="btn ghost sm" id="pickFolderBtn" type="button">Send a folder</button>
-        </div>
-
-        <div class="filelist" id="selectedList"></div>
-
-        <div class="send-row" id="sendRow" style="display:none">
-          <select class="target" id="targetSelect" aria-label="Destination device"></select>
-          <button class="btn primary" id="sendBtn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
-            Send
-          </button>
-          <button class="btn ghost sm" id="clearSelBtn">Clear</button>
-        </div>
-        <p class="notice" id="scanNotice">
-          🛡 Files are scanned on this device <strong>before</strong> encryption. Encrypted bytes leave your device; plaintext never does.
-        </p>
-      </section>
-
-      <section class="card">
-        <h2>Transfers</h2>
-        <div class="t-section-label">Active</div>
-        <div id="aggRow" class="agg-row" style="display:none"></div>
-        <div id="transfersList">
-          <div class="empty">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 12h16M4 6h16M4 18h10"/></svg>
-            <div>No active transfers</div>
-          </div>
-        </div>
-        <div class="t-head-row">
-          <div class="t-section-label">Last 24 hours</div>
-          <button class="btn ghost sm" id="dlAllRecentBtn" style="display:none">Download all</button>
-        </div>
-        <div id="recentList"></div>
-      </section>
-
-      <section class="card">
-        <div class="clip-head">
-          <h2>Synced clipboard</h2>
-          <button class="btn ghost sm" id="clipClearBtn">Clear</button>
-        </div>
-        <textarea id="clipInput" class="clip-input" rows="3" aria-label="Synced clipboard text"
-          placeholder="Paste or type here — it appears on every linked device."></textarea>
-        <div class="clip-view" id="clipView" aria-live="polite" hidden></div>
-        <p class="notice">Text syncs live to all linked devices over the direct peer connection — it never touches a server. Pasted links become clickable everywhere.</p>
-      </section>
+  <main class="stage">
+    <div class="warnbar" id="cryptoWarn">
+      Encryption isn't available on this page (it was probably opened from a file). Linking devices needs a secure origin, so run the local server (see the README) and open <code>http://localhost:8080</code>.
     </div>
 
-    <!-- ============ RIGHT: PANELS ============ -->
-    <div>
-      <section class="card">
-        <div class="tabs" role="tablist" aria-label="Panel sections">
-          <button class="tab active" data-tab="devices" role="tab" id="tab-devices" aria-controls="pane-devices" aria-selected="true">Devices</button>
-          <button class="tab" data-tab="history" role="tab" id="tab-history" aria-controls="pane-history" aria-selected="false" tabindex="-1">History</button>
-          <button class="tab" data-tab="settings" role="tab" id="tab-settings" aria-controls="pane-settings" aria-selected="false" tabindex="-1">Settings</button>
-          <button class="tab" data-tab="incidents" role="tab" id="tab-incidents" aria-controls="pane-incidents" aria-selected="false" tabindex="-1">Security</button>
-        </div>
+    <div class="infobar" id="tabNotice" role="status" hidden>
+      <span id="tabNoticeText"></span>
+      <button class="x-btn" id="tabNoticeClose" aria-label="Dismiss this notice">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
 
-        <!-- DEVICES -->
-        <div class="tabpane" data-pane="devices" id="pane-devices" role="tabpanel" aria-labelledby="tab-devices" tabindex="0">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-            <h2 style="margin:0">Linked network <span class="count" id="devCount">(0/6)</span></h2>
-            <button class="btn primary sm" id="linkBtn">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 0 1 0 10h-2"/><path d="M8 12h8"/></svg>
-              Link device
+    <!-- ============ OVERVIEW ============ -->
+    <div class="tabpane" data-pane="overview" id="pane-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
+
+      <!-- unpaired: the pairing platform -->
+      <section class="platform" aria-labelledby="platformTitle">
+        <h1 id="platformTitle">Link your devices</h1>
+        <p class="lede">Make a pairing code here and enter it on your other device, or enter a code you already have. After that, files go straight from one device to the other.</p>
+        <div class="route-map" aria-hidden="true">
+          <div class="rm-stop here"><span class="rm-dot"></span><span class="rm-name" id="platformSelf">This device</span><span class="rm-note">You are here</span></div>
+          <div class="rm-track"></div>
+          <div class="rm-stop next"><span class="rm-dot"></span><span class="rm-name">Your next device</span><span class="rm-note">Phone, tablet or computer</span></div>
+        </div>
+        <div class="platform-actions">
+          <button class="btn primary lg" id="platformCreate" type="button">Create a code</button>
+          <button class="btn lg" id="platformJoin" type="button">Enter a code</button>
+        </div>
+        <p class="facts">Up to 6 devices. No account. Files never wait on a server.</p>
+      </section>
+
+      <!-- paired: send + the board -->
+      <div class="ov-grid">
+        <section class="panel send" aria-labelledby="sendTitle">
+          <h2 id="sendTitle">Send</h2>
+          <div class="to-field">
+            <span id="toLabel">To</span>
+            <div class="picker" id="targetPicker" role="radiogroup" aria-labelledby="toLabel"></div>
+          </div>
+          <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose files to send">
+            <svg class="dz-mark" viewBox="0 0 48 16" aria-hidden="true"><path d="M6 8h36" stroke="currentColor" stroke-width="2" stroke-dasharray="3 4"/><circle cx="6" cy="8" r="4" fill="currentColor"/><circle cx="42" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+            <p class="dz-title"><strong>Drop files here</strong> or click to choose</p>
+            <p class="muted">Any file type and size, several at once.</p>
+            <p class="muted paste-hint">Or press <kbd>Ctrl</kbd> <kbd>V</kbd> to send what you copied.</p>
+            <input type="file" id="fileInput" multiple hidden />
+            <input type="file" id="folderInput" webkitdirectory directory multiple hidden />
+          </div>
+          <div class="dz-actions">
+            <button class="btn primary" id="pickFilesBtn" type="button">Choose files</button>
+            <button class="btn" id="pickFolderBtn" type="button">Send a folder</button>
+          </div>
+
+          <div class="filelist" id="selectedList"></div>
+
+          <div class="send-row" id="sendRow" style="display:none">
+            <button class="btn primary" id="sendBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+              Send
             </button>
+            <button class="btn ghost" id="clearSelBtn">Clear</button>
           </div>
-          <div id="devicesList"></div>
-          <button class="btn danger block sm" id="leaveBtn" style="margin-top:8px;display:none">Leave network</button>
-        </div>
+        </section>
 
-        <!-- HISTORY -->
-        <div class="tabpane hide" data-pane="history" id="pane-history" role="tabpanel" aria-labelledby="tab-history" tabindex="0">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-            <h2 style="margin:0">Transfer history</h2>
-            <div style="display:flex;gap:8px">
-              <button class="btn ghost sm" id="dlAllHistBtn" style="display:none">Download all</button>
-              <button class="btn ghost sm" id="clearHistBtn">Clear</button>
-            </div>
+        <section class="board" aria-labelledby="boardTitle">
+          <div class="board-head">
+            <h2 id="boardTitle">Departures and arrivals</h2>
           </div>
-          <input id="histSearch" class="hist-search" type="search" placeholder="Search by file or device…" aria-label="Search transfer history" />
-          <div id="historyList"></div>
-          <p class="notice">History is stored locally and <strong>encrypted at rest</strong>. Re-download is available for the <strong id="dlCountLabel">3</strong> most recent received files only.</p>
-        </div>
-
-        <!-- SETTINGS -->
-        <div class="tabpane hide" data-pane="settings" id="pane-settings" role="tabpanel" aria-labelledby="tab-settings" tabindex="0">
-          <h2>Settings</h2>
-          <div class="field" style="margin-bottom:18px">
-            <label for="deviceName">This device's name</label>
-            <input id="deviceName" style="font-family:var(--sans);letter-spacing:normal;text-transform:none" />
+          <div id="aggRow" class="agg-row" style="display:none"></div>
+          <div id="transfersList"></div>
+          <div class="t-head-row">
+            <h3 class="board-sub">Last 24 hours</h3>
+            <button class="btn ghost sm" id="dlAllRecentBtn" style="display:none">Download all</button>
           </div>
-          <div class="setting">
-            <div class="s-meta">
-              <div class="s-label">Recent files in memory</div>
-              <div class="s-desc">How many history entries to keep (5–20)</div>
-            </div>
-            <input type="range" id="recentRange" min="5" max="20" step="1" />
-            <span class="rangeval" id="recentVal">10</span>
-          </div>
-          <div class="setting">
-            <div class="s-meta">
-              <div class="s-label">Downloadable copies</div>
-              <div class="s-desc">Keep re-downloadable copies of the N most recent received files (max 20, size permitting)</div>
-            </div>
-            <input type="range" id="dlRange" min="0" max="20" step="1" />
-            <span class="rangeval" id="dlVal">3</span>
-          </div>
-          <div class="setting">
-            <div class="s-meta">
-              <div class="s-label">Content safety scanning</div>
-              <div class="s-desc">Scan files for illegal content before sending. Disabling is discouraged.</div>
-            </div>
-            <label class="switch"><input type="checkbox" id="scanToggle" checked /><span class="slider"></span></label>
-          </div>
-          <div class="setting">
-            <div class="s-meta">
-              <div class="s-label">Shrink large photos</div>
-              <div class="s-desc">Resize big images before sending — much faster, and the original stays untouched on this device</div>
-            </div>
-            <label class="switch"><input type="checkbox" id="shrinkToggle" /><span class="slider"></span></label>
-          </div>
-          <div class="setting">
-            <div class="s-meta">
-              <div class="s-label">Auto-accept incoming</div>
-              <div class="s-desc">Receive files without a prompt from <strong>every</strong> device. To trust just one device, use Trust on the Devices tab.</div>
-            </div>
-            <label class="switch"><input type="checkbox" id="autoToggle" /><span class="slider"></span></label>
-          </div>
-          <div class="setting">
-            <div class="s-meta">
-              <div class="s-label">Save received files automatically</div>
-              <div class="s-desc">Send finished files straight to your downloads location</div>
-            </div>
-            <label class="switch"><input type="checkbox" id="autoSaveToggle" /><span class="slider"></span></label>
-          </div>
-          <div class="setting" id="folderSetting" style="display:none">
-            <div class="s-meta">
-              <div class="s-label">Save files to</div>
-              <div class="s-desc" id="folderPath">Your browser's default Downloads folder</div>
-            </div>
-            <div style="display:flex;gap:8px">
-              <button class="btn ghost sm" id="pickFolderSettingBtn">Choose…</button>
-              <button class="btn ghost sm" id="clearFolderBtn" style="display:none">Reset</button>
-            </div>
-          </div>
-          <div class="setting">
-            <div class="s-meta">
-              <div class="s-label">Sound on complete</div>
-              <div class="s-desc">Play a soft chime when a transfer finishes</div>
-            </div>
-            <label class="switch"><input type="checkbox" id="soundToggle" checked /><span class="slider"></span></label>
-          </div>
-          <div class="setting">
-            <div class="s-meta">
-              <div class="s-label">Incoming-file notifications</div>
-              <div class="s-desc">Alert this device when any linked device sends a file into the network</div>
-            </div>
-            <label class="switch"><input type="checkbox" id="notifToggle" checked /><span class="slider"></span></label>
-          </div>
-          <div class="setting" id="startupSetting" style="display:none">
-            <div class="s-meta">
-              <div class="s-label">Launch at startup</div>
-              <div class="s-desc">Start quietly in the tray when you sign in — uses minimal memory</div>
-            </div>
-            <label class="switch"><input type="checkbox" id="startupToggle" /><span class="slider"></span></label>
-          </div>
-
-          <!-- UPDATES (in-app updater + rollback) -->
-          <div class="updates-block">
-            <h2>Updates</h2>
-            <div class="setting">
-              <div class="s-meta">
-                <div class="s-label">Current version</div>
-                <div class="s-desc">You're running <strong id="curVersion">…</strong></div>
-              </div>
-              <button class="btn ghost sm" id="checkUpdateBtn">Check now</button>
-            </div>
-            <p class="notice" id="updateStatus">Checking for updates…</p>
-            <div class="send-row" id="updateActions" style="display:none">
-              <button class="btn primary sm" id="applyUpdateBtn" style="display:none">Update now</button>
-              <button class="btn ghost sm" id="rollbackBtn" style="display:none">Roll back</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- INCIDENTS -->
-        <div class="tabpane hide" data-pane="incidents" id="pane-incidents" role="tabpanel" aria-labelledby="tab-incidents" tabindex="0">
-          <h2>Security log</h2>
-          <div id="incidentsList"></div>
-          <p class="notice">
-            Blocked transfers are logged here. On detection of illegal content the transfer is blocked, the offending device is
-            <strong>quarantined</strong> across the network, and an incident is recorded. See the README for how this maps to
-            production IP-banning and mandated reporting.
-          </p>
-        </div>
-      </section>
+          <div id="recentList"></div>
+        </section>
+      </div>
     </div>
-  </div>
+
+    <!-- ============ DEVICES ============ -->
+    <div class="tabpane hide" data-pane="devices" id="pane-devices" role="tabpanel" aria-labelledby="tab-devices" tabindex="0">
+      <div class="pane-head">
+        <h1>Linked devices <span class="count" id="devCount">(0/6)</span></h1>
+        <button class="btn primary" id="linkBtn">Link a device</button>
+      </div>
+      <div class="panel">
+        <div id="devicesList" class="stations"></div>
+      </div>
+      <button class="btn danger" id="leaveBtn" style="display:none">Leave network</button>
+    </div>
+
+    <!-- ============ TRANSFERS (history) ============ -->
+    <div class="tabpane hide" data-pane="history" id="pane-history" role="tabpanel" aria-labelledby="tab-history" tabindex="0">
+      <div class="pane-head">
+        <h1>Transfer history</h1>
+        <div class="pane-actions">
+          <button class="btn ghost sm" id="dlAllHistBtn" style="display:none">Download all</button>
+          <button class="btn ghost sm" id="clearHistBtn">Clear history</button>
+        </div>
+      </div>
+      <input id="histSearch" class="hist-search" type="search" placeholder="Search by file or device" aria-label="Search transfer history" />
+      <div class="panel"><div id="historyList"></div></div>
+      <p class="notice">History stays on this device and is encrypted at rest. Received files can be downloaded again for the <strong id="dlCountLabel">3</strong> most recent only.</p>
+    </div>
+
+    <!-- ============ CLIPBOARD ============ -->
+    <div class="tabpane hide" data-pane="clipboard" id="pane-clipboard" role="tabpanel" aria-labelledby="tab-clipboard" tabindex="0">
+      <div class="pane-head">
+        <h1>Synced clipboard</h1>
+        <button class="btn ghost sm" id="clipClearBtn">Clear</button>
+      </div>
+      <textarea id="clipInput" class="clip-input" rows="6" aria-label="Synced clipboard text"
+        placeholder="Paste or type here. It appears on every linked device."></textarea>
+      <div class="clip-view" id="clipView" aria-live="polite" hidden></div>
+      <p class="notice">Text goes to your linked devices over the direct connection, never through a server. Links you paste become clickable everywhere.</p>
+    </div>
+
+    <!-- ============ SETTINGS ============ -->
+    <div class="tabpane hide" data-pane="settings" id="pane-settings" role="tabpanel" aria-labelledby="tab-settings" tabindex="0">
+      <div class="pane-head"><h1>Settings</h1></div>
+      <div class="panel">
+        <div class="field">
+          <label for="deviceName">This device's name</label>
+          <input id="deviceName" class="plain" />
+        </div>
+        <div class="setting">
+          <div class="s-meta">
+            <div class="s-label">Recent files in memory</div>
+            <div class="s-desc">How many history entries to keep (5–20)</div>
+          </div>
+          <input type="range" id="recentRange" min="5" max="20" step="1" />
+          <span class="rangeval" id="recentVal">10</span>
+        </div>
+        <div class="setting">
+          <div class="s-meta">
+            <div class="s-label">Downloadable copies</div>
+            <div class="s-desc">Keep copies of the most recent received files so you can download them again (up to 20, space permitting)</div>
+          </div>
+          <input type="range" id="dlRange" min="0" max="20" step="1" />
+          <span class="rangeval" id="dlVal">3</span>
+        </div>
+        <div class="setting">
+          <div class="s-meta">
+            <div class="s-label">Content safety scanning</div>
+            <div class="s-desc">Check files on this device before they're encrypted and sent. Turning this off isn't recommended.</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="scanToggle" checked aria-label="Content safety scanning" /><span class="slider"></span></label>
+        </div>
+        <div class="setting">
+          <div class="s-meta">
+            <div class="s-label">Shrink large photos</div>
+            <div class="s-desc">Resize big images before sending. Much faster, and the original stays untouched on this device.</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="shrinkToggle" aria-label="Shrink large photos" /><span class="slider"></span></label>
+        </div>
+        <div class="setting">
+          <div class="s-meta">
+            <div class="s-label">Auto-accept incoming</div>
+            <div class="s-desc">Receive files from <strong>every</strong> device without asking. To trust just one device, use Trust on the Devices screen.</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="autoToggle" aria-label="Auto-accept incoming" /><span class="slider"></span></label>
+        </div>
+        <div class="setting">
+          <div class="s-meta">
+            <div class="s-label">Save received files automatically</div>
+            <div class="s-desc">Send finished files straight to your downloads location</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="autoSaveToggle" aria-label="Save received files automatically" /><span class="slider"></span></label>
+        </div>
+        <div class="setting" id="folderSetting" style="display:none">
+          <div class="s-meta">
+            <div class="s-label">Save files to</div>
+            <div class="s-desc" id="folderPath">Your browser's default Downloads folder</div>
+          </div>
+          <div class="pane-actions">
+            <button class="btn ghost sm" id="pickFolderSettingBtn">Choose…</button>
+            <button class="btn ghost sm" id="clearFolderBtn" style="display:none">Reset</button>
+          </div>
+        </div>
+        <div class="setting">
+          <div class="s-meta">
+            <div class="s-label">Sound on complete</div>
+            <div class="s-desc">Play a soft chime when a transfer finishes</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="soundToggle" checked aria-label="Sound on complete" /><span class="slider"></span></label>
+        </div>
+        <div class="setting">
+          <div class="s-meta">
+            <div class="s-label">Incoming-file notifications</div>
+            <div class="s-desc">Alert this device when a linked device sends a file</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="notifToggle" checked aria-label="Incoming-file notifications" /><span class="slider"></span></label>
+        </div>
+        <div class="setting" id="startupSetting" style="display:none">
+          <div class="s-meta">
+            <div class="s-label">Launch at startup</div>
+            <div class="s-desc">Start quietly in the tray when you sign in. Uses very little memory.</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="startupToggle" aria-label="Launch at startup" /><span class="slider"></span></label>
+        </div>
+      </div>
+
+      <!-- UPDATES (in-app updater + rollback) -->
+      <h2 class="section-title">Updates</h2>
+      <div class="panel">
+        <div class="setting">
+          <div class="s-meta">
+            <div class="s-label">Current version</div>
+            <div class="s-desc">You're running <strong id="curVersion">…</strong></div>
+          </div>
+          <button class="btn ghost sm" id="checkUpdateBtn">Check now</button>
+        </div>
+        <p class="notice" id="updateStatus">Checking for updates…</p>
+        <div class="send-row" id="updateActions" style="display:none">
+          <button class="btn primary sm" id="applyUpdateBtn" style="display:none">Update now</button>
+          <button class="btn ghost sm" id="rollbackBtn" style="display:none">Roll back</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ SECURITY & PRIVACY ============ -->
+    <div class="tabpane hide" data-pane="incidents" id="pane-incidents" role="tabpanel" aria-labelledby="tab-incidents" tabindex="0">
+      <div class="pane-head"><h1>Security &amp; privacy</h1></div>
+      <div class="facts-grid">
+        <div>
+          <h2>What leaves this device</h2>
+          <p>Files are encrypted here before they're sent, with a key made fresh for each session and shared only by your linked devices. They travel device to device. If a direct path isn't possible, they go through an encrypted relay, still as ciphertext.</p>
+        </div>
+        <div>
+          <h2>What the server sees</h2>
+          <p>The signalling server introduces your devices to each other. It also passes on "file incoming" alerts, which include the file's name and size, so a closed app can still notify you. It never receives file contents.</p>
+        </div>
+        <div>
+          <h2>Checking a connection</h2>
+          <p>Each linked device shows a six-digit code on the Devices screen. If both devices show the same code, nothing is sitting between them.</p>
+        </div>
+      </div>
+      <h2 class="section-title">Blocked files</h2>
+      <div class="panel"><div id="incidentsList"></div></div>
+      <p class="notice">Content safety scanning runs on this device, before encryption. When it blocks a file, the file never leaves, and the sending device is marked quarantined on your linked devices.</p>
+    </div>
+  </main>
 </div>
 
 <!-- ============ LINK MODAL ============ -->
 <div class="scrim" id="linkScrim">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="linkModalTitle">
-    <button class="modal-x" id="modalClose" aria-label="Close">×</button>
+    <button class="modal-x" id="modalClose" aria-label="Close">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
     <h3 id="linkModalTitle">Link a device</h3>
-    <p class="sub">Up to 6 devices share one encrypted network.</p>
+    <p class="sub">Up to 6 devices share one private network.</p>
     <div class="seg">
       <button class="active" id="segCreate">Create code</button>
       <button id="segJoin">Enter code</button>
@@ -269,11 +312,11 @@
     <div id="createPane">
       <div class="code-display" id="codeDisplay">––––––</div>
       <div class="qr-wrap"><canvas id="qrCanvas" width="180" height="180" aria-label="Pairing QR code"></canvas></div>
-      <button class="btn block sm ghost" id="copyCodeBtn">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      <button class="btn block" id="copyCodeBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="9" y="9" width="12" height="12" rx="1.5"/><path d="M5 15H4a1.5 1.5 0 0 1-1.5-1.5V4A1.5 1.5 0 0 1 4 2.5h9.5A1.5 1.5 0 0 1 15 4v1"/></svg>
         Copy code
       </button>
-      <p class="notice">Open this app in another tab or device, choose <strong>Enter code</strong>, and type this code. The code is never sent to a server — it derives the shared AES-256 key on each device.</p>
+      <p class="notice">On your other device, open Streamlined, choose <strong>Enter code</strong> and type this code, or scan the QR code with its camera. The code never goes to a server; each device uses it to set up the shared key.</p>
     </div>
 
     <div id="joinPane" class="hide">
@@ -282,15 +325,15 @@
         <input id="joinCode" maxlength="6" placeholder="ABC123" autocomplete="off" />
       </div>
       <button class="btn primary block" id="joinBtn">Link this device</button>
-      <button class="btn ghost block sm" id="scanBtn" style="display:none;margin-top:8px">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
+      <button class="btn block" id="scanBtn" style="display:none;margin-top:8px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
         Scan QR code
       </button>
       <div id="scanWrap" class="scan-wrap" style="display:none">
         <video id="scanVideo" playsinline muted></video>
-        <button class="btn ghost block sm" id="scanStop">Stop scanning</button>
+        <button class="btn block" id="scanStop">Stop scanning</button>
       </div>
-      <p class="notice">Tip: open a second browser tab/window and enter the same code to simulate a second device.</p>
+      <p class="notice">Testing on one computer? Open a second browser tab and enter the same code there.</p>
     </div>
   </div>
 </div>
@@ -300,9 +343,9 @@
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="startupTitle">
     <h3 id="startupTitle">Open Streamlined at startup?</h3>
     <p class="sub">Launch automatically when you sign in, so your other devices can always reach this PC.</p>
-    <p class="notice">It starts quietly in the system tray and uses <strong>minimal memory</strong> — the full window stays closed, and only a tiny background helper listens for incoming files. You can change this anytime in Settings.</p>
-    <div style="display:flex;gap:10px;margin-top:14px">
-      <button class="btn ghost block" id="startupNo">Not now</button>
+    <p class="notice">It starts quietly in the system tray and uses <strong>very little memory</strong>. The window stays closed and only a tiny background helper listens for incoming files. You can change this anytime in Settings.</p>
+    <div class="modal-actions">
+      <button class="btn block" id="startupNo">Not now</button>
       <button class="btn primary block" id="startupYes">Enable</button>
     </div>
   </div>
@@ -313,8 +356,8 @@
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="incTitle">
     <h3 id="incTitle">Incoming file</h3>
     <p class="sub" id="incSub"></p>
-    <div style="display:flex;gap:10px">
-      <button class="btn ghost block" id="incDecline">Decline</button>
+    <div class="modal-actions">
+      <button class="btn block" id="incDecline">Decline</button>
       <button class="btn primary block" id="incAccept">Accept</button>
     </div>
   </div>
@@ -327,10 +370,10 @@
     <p class="sub" id="renameSub"></p>
     <div class="field">
       <label for="renameInput">File name</label>
-      <input id="renameInput" style="font-family:var(--sans);letter-spacing:normal;text-transform:none" autocomplete="off" />
+      <input id="renameInput" class="plain" autocomplete="off" />
     </div>
-    <div style="display:flex;gap:10px">
-      <button class="btn ghost block" id="renameKeep">Keep default</button>
+    <div class="modal-actions">
+      <button class="btn block" id="renameKeep">Keep default</button>
       <button class="btn primary block" id="renameApply">Rename</button>
     </div>
   </div>
@@ -339,7 +382,9 @@
 <!-- ============ FILE PREVIEW ============ -->
 <div class="scrim" id="previewScrim">
   <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="previewTitle">
-    <button class="modal-x" id="previewClose" aria-label="Close preview">×</button>
+    <button class="modal-x" id="previewClose" aria-label="Close preview">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
     <h3 id="previewTitle">Preview</h3>
     <div id="previewBody" class="preview-body"></div>
   </div>
@@ -348,8 +393,10 @@
 <!-- ============ ROLL BACK PICKER ============ -->
 <div class="scrim" id="rollbackScrim">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rollbackTitle">
-    <button class="modal-x" id="rollbackClose" aria-label="Close">×</button>
-    <h3 id="rollbackTitle">Roll Back</h3>
+    <button class="modal-x" id="rollbackClose" aria-label="Close">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+    <h3 id="rollbackTitle">Roll back</h3>
     <p class="sub">Pick an earlier version to reinstall.</p>
     <div id="rollbackList"></div>
   </div>

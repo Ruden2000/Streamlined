@@ -106,8 +106,14 @@ const Transport = {
   isLive() { return this.active ? this.active.isLive() : false; },
   resume() { if (this.active) this.active.resume(); },
   bufferedAmount(peerId) { return this.active ? this.active.bufferedAmount(peerId) : 0; },
+  route(peerId) { return this.active ? this.active.route(peerId) : Promise.resolve(null); },
   stop() { if (this.active) { this.active.stop(); this.active = null; } }
 };
+
+/* What path ICE chose for each peer ("direct", "relay" or "local"), shown in
+   the board's Route column. shortcut: read once when the link opens; ICE can
+   switch paths mid-session, so re-read on heartbeat if that ever matters. */
+const peerRoute = new Map();
 
 /* Presence is link-driven: greet a peer when its channel opens, drop it
    when the channel closes. (peerId === null means "announce broadly",
@@ -122,6 +128,7 @@ function onPeerOpen(peerId) {
   const dev = selfDevice();
   if (peerId) Transport.send({ type: "hello", _to: peerId, device: dev });
   else Transport.send({ type: "hello", device: dev });
+  if (peerId) Transport.route(peerId).then((r) => { if (r) { peerRoute.set(peerId, r); renderDevices(); renderTransfers(); } });
 }
 function onPeerClose(peerId) {
   // link dropped ≠ unlinked: keep the device in the roster, just mark Offline
@@ -377,7 +384,7 @@ async function sendSelected() {
   if (state.device.banned) { toast("danger", "Quarantined", "This device is blocked from sending."); return; }
   const files = state.selected.slice();
   if (!files.length) return;
-  const targetId = $("#targetSelect").value;
+  const targetId = sendTarget;
   if (!targetId) {
     // no device online right now — queue locally and auto-send on reconnect
     state.selected = []; renderSelected();
@@ -447,7 +454,7 @@ async function sendOneFile(file, targetId, opts) {
 
   for (const to of targets) {
     const tid = uid();
-    const rec = { id: tid, name: file.name, size: file.size, type: file.type || "application/octet-stream", dir: "sent", peer: deviceName(to), to, sent: 0, progress: 0, status: "awaiting", scan: verdict.skipped ? "unscanned" : "clean" };
+    const rec = { id: tid, name: file.name, size: file.size, type: file.type || "application/octet-stream", dir: "sent", peer: deviceName(to), to, ts: Date.now(), sent: 0, progress: 0, status: "awaiting", scan: verdict.skipped ? "unscanned" : "clean" };
     rec._buffer = file;                       // set BEFORE the offer goes out
     state.transfers.set(tid, rec);
     // An offer nobody answers must not hang forever — time it out so the row
@@ -550,6 +557,7 @@ async function streamFile(rec) {
   if (!key) throw new Error("No encryption key for " + rec.peer);
   let offset = rec.resumeFrom || 0, yielded = 0;
   rec.status = "sending";
+  renderTransfers();   // the receiver accepted: flip the status cell once; progress after this is patched in place
   try {
     while (offset < total) {
       const slice = file.slice(offset, offset + CHUNK);
@@ -579,10 +587,11 @@ async function streamFile(rec) {
       if ((++yielded % YIELD_EVERY) === 0) await new Promise((r) => setTimeout(r, 0));
     }
     Transport.send({ type: "complete", _to: rec.to, tid: rec.id, name: rec.name, size: rec.size, mime: rec.type });
-    rec.status = "done"; rec.progress = 100; rec._buffer = null; renderTransfers();
-    addHistory({ name: rec.name, size: rec.size, type: rec.type, dir: "sent", peer: rec.peer, status: "sent", scan: rec.scan });
+    // Leaves the live board at once; its history row flips in as "Delivered", keeping the route.
+    rec.status = "done"; rec.progress = 100; rec._buffer = null;
+    state.transfers.delete(rec.id); renderTransfers();
+    addHistory({ name: rec.name, size: rec.size, type: rec.type, dir: "sent", peer: rec.peer, status: "sent", scan: rec.scan, route: peerRoute.get(rec.to) });
     chime();
-    setTimeout(() => { state.transfers.delete(rec.id); renderTransfers(); }, 3000);
   } catch (e) {
     // keep _buffer so the row's Retry button can resend without re-picking
     console.warn("send failed", e);
@@ -647,7 +656,7 @@ function acceptOffer(meta) {
     ordered: part ? part.ordered !== false : true,
     received: part ? part.received : 0
   });
-  const rec = { id: meta.tid, name: meta.name, size: meta.size, type: meta.mime, dir: "received", peer: deviceName(meta.from), from: meta.from, progress: 0, status: "receiving", scan: "clean" };
+  const rec = { id: meta.tid, name: meta.name, size: meta.size, type: meta.mime, dir: "received", peer: deviceName(meta.from), from: meta.from, ts: Date.now(), progress: 0, status: "receiving", scan: "clean" };
   state.transfers.set(meta.tid, rec); renderTransfers();
   showDownloadBox(rec);
   armReceiveWatchdog(meta.tid);
@@ -664,7 +673,7 @@ function showDownloadBox(rec) {
   box.dataset.tid = rec.id;
   box.innerHTML =
     '<div class="dl-head"><span class="dl-name">' + escapeHtml(rec.name) + '</span>' +
-    '<button class="x-btn dl-x" aria-label="Dismiss download notification">✕</button></div>' +
+    '<button class="x-btn dl-x" aria-label="Dismiss download notification">' + X_ICON + '</button></div>' +
     '<div class="bar"><i style="width:0%"></i></div>' +
     '<div class="dl-sub">Receiving · <span class="dl-pct">0%</span></div>';
   box.querySelector(".dl-x").onclick = () => box.remove();   // dismiss the box; the transfer continues
@@ -797,11 +806,13 @@ async function onComplete(msg) {
     return;
   }
 
-  rec.status = "done"; rec.progress = 100; renderTransfers();
+  // Leaves the live board at once; its history row flips in as "Arrived", keeping the route.
+  rec.status = "done"; rec.progress = 100;
+  state.transfers.delete(msg.tid); renderTransfers();
   finishDownloadBox(msg.tid, "done");
   // The file arrived intact; only the re-downloadable COPY is optional, so a
   // read failure must not sink the whole delivery.
-  const entry = addHistory({ name: msg.name, size: msg.size, type: msg.mime, dir: "received", peer: rec.peer, status: "received", scan: "clean" });
+  const entry = addHistory({ name: msg.name, size: msg.size, type: msg.mime, dir: "received", peer: rec.peer, status: "received", scan: "clean", route: peerRoute.get(rec.from) });
   saveCopy(entry.id, blob);   // encrypted, in IndexedDB, capped by the setting
   // A nominated folder means "always put files there"; otherwise honour the
   // auto-save switch and use the normal download path.
@@ -815,7 +826,6 @@ async function onComplete(msg) {
   state.incoming.delete(msg.tid);
   chime();
   toast("good", "File received", msg.name);
-  setTimeout(() => { state.transfers.delete(msg.tid); renderTransfers(); }, 3000);
 }
 function onRemoteProgress() { /* reserved */ }
 
@@ -1046,7 +1056,7 @@ async function downloadHistory(id) {
   const res = await deliverFile(blob, h.name);
   if (res.where === "folder") {
     h.savedPath = res.path; saveHistory(); renderHistory();
-    toast("good", "Saved", h.name + " → " + state.settings.saveFolder);
+    toast("good", "Saved", h.name + " to " + state.settings.saveFolder);
   }
 }
 
@@ -1062,11 +1072,31 @@ const DEVICE_ICONS = {
   tablet:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M11 18h2"/></svg>'
 };
 const fileExt = (n) => { const m = /\.([a-z0-9]+)$/i.exec(n || ""); return m ? m[1].slice(0, 4) : "?"; };
+const X_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+// Board time: a clock for today, a short date for anything older.
+const clock = (ts) => {
+  if (!ts) return "";
+  const d = new Date(ts);
+  return new Date().toDateString() === d.toDateString()
+    ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })   // board time is 24-hour, like a departure board
+    : d.toLocaleDateString([], { month: "short", day: "numeric" });
+};
+const ROUTE_LABEL = { direct: "Direct", relay: "Relay", local: "This browser" };
+const ROUTE_TITLE = {
+  direct: "Straight from device to device",
+  relay: "Through the encrypted relay because a direct path wasn't possible. Still end-to-end encrypted.",
+  local: "Between tabs of this browser"
+};
+// Blank until getStats() reports a path; history from before routes were recorded stays blank too.
+const routeCell = (route) => ROUTE_LABEL[route]
+  ? '<span class="c-route" title="' + ROUTE_TITLE[route] + '">' + ROUTE_LABEL[route] + '</span>'
+  : '<span class="c-route"></span>';
 
 function renderAll() { renderNetPill(); renderDevices(); renderTargets(); renderSelected(); renderTransfers(); renderHistory(); renderIncidents(); renderSettings(); }
 
 function renderNetPill() {
   const pill = $("#netPill"), label = $("#netLabel");
+  document.body.dataset.net = state.network ? "on" : "none";   // switches Overview between pairing and send/receive
   if (!state.network) {
     pill.classList.remove("online", "reconnecting");
     label.textContent = "Not linked";
@@ -1083,25 +1113,55 @@ function renderNetPill() {
   label.textContent = live ? "Linked · " + state.network.code : "Reconnecting · " + state.network.code;
 }
 
+function sortedDevices() {
+  return [...state.devices.values()]
+    .sort((a, b) => (b.me ? 1 : 0) - (a.me ? 1 : 0) || (b.online ? 1 : 0) - (a.online ? 1 : 0) || String(a.name).localeCompare(String(b.name)));
+}
+
+/* The band's line: every linked device is a station, this one marked
+   "You are here", plus an open slot to link the next one. */
+function renderLine() {
+  const ol = $("#lineStations"); ol.innerHTML = "";
+  const devs = state.network && state.devices.size ? sortedDevices() : [{ me: true, name: state.device.name }];
+  devs.forEach((d, i) => {
+    const off = !d.me && !d.online;
+    const li = el("li", "station" + (d.me ? " here" : "") + (off ? " off" : ""));
+    li.style.setProperty("--i", i);
+    li.innerHTML = '<span class="stop" aria-hidden="true"></span><span class="st-name">' + escapeHtml(d.name) + (off ? " (offline)" : "") + '</span>' +
+      (d.me ? '<span class="st-here">You are here</span>' : "");
+    ol.appendChild(li);
+  });
+  if (devs.length < MAX_DEVICES) {
+    const li = el("li", "station empty");
+    li.style.setProperty("--i", devs.length);
+    const b = el("button", "st-add", '<span class="stop" aria-hidden="true"></span><span class="st-label">' + (devs.length < 2 ? "Link a device" : "Add a device") + '</span>');
+    b.type = "button";
+    b.setAttribute("aria-label", devs.length < 2 ? "Link a device" : "Add a device");
+    b.onclick = openLinkModal;
+    li.appendChild(b); ol.appendChild(li);
+  }
+  $("#platformSelf").textContent = state.device.name;
+}
+
 function renderDevices() {
+  renderLine();
   const list = $("#devicesList"); list.innerHTML = "";
   $("#devCount").textContent = "(" + countActive() + "/" + MAX_DEVICES + ")";
   if (!state.network) { list.appendChild(emptyState("link", "Not linked yet", "Create or enter a pairing code to start a network.")); return; }
-  const devs = [...state.devices.values()]
-    .sort((a, b) => (b.me ? 1 : 0) - (a.me ? 1 : 0) || (b.online ? 1 : 0) - (a.online ? 1 : 0) || String(a.name).localeCompare(String(b.name)));
-  for (const d of devs) {
+  for (const d of sortedDevices()) {
     const off = !d.me && !d.online;
     const row = el("div", "device" + (d.me ? " me" : "") + (d.banned ? " banned" : "") + (off ? " offline" : "") + (!d.me && isTrusted(d.id) ? " trusted" : ""));
-    const trust = !d.me && isTrusted(d.id) ? " · trusted" : "";
-    const status = (d.banned ? "⛔ Quarantined" : d.me ? "This device" : d.online ? "Online" : "Offline · still linked") + trust;
+    const status = d.banned ? "Quarantined" : d.me ? "This device" : d.online ? "Online" : "Offline, still linked";
+    const route = !d.me && d.online && peerRoute.get(d.id) ? '<span title="' + ROUTE_TITLE[peerRoute.get(d.id)] + '">' + ROUTE_LABEL[peerRoute.get(d.id)] + '</span>' : "";
     // Same six digits on both devices means the connection really is direct.
     const sas = !d.me && d.online && d.sas
-      ? '<span class="sas" title="Both devices should show these digits. If they differ, something is relaying your connection.">🔒 ' + escapeHtml(d.sas) + '</span>'
+      ? '<span class="sas" title="Both devices should show these digits. If they differ, something is relaying your connection."><small>Code</small>' + escapeHtml(d.sas) + '</span>'
       : "";
     row.innerHTML =
       '<div class="dv-ic">' + (DEVICE_ICONS[d.type] || DEVICE_ICONS.desktop) + '</div>' +
       '<div class="dv-meta"><div class="dv-name">' + escapeHtml(d.name) + '</div>' +
-      '<div class="dv-sub">' + status + " · " + escapeHtml(d.type) + sas + '</div></div>';
+      '<div class="dv-sub"><span>' + status + '</span><span>' + escapeHtml(d.type.charAt(0).toUpperCase() + d.type.slice(1)) + '</span>' +
+      (!d.me && isTrusted(d.id) ? '<span>Trusted</span>' : "") + route + sas + '</div></div>';
     // Trusting one device is safer than switching auto-accept on for everyone.
     if (!d.me && !d.banned) {
       const on = isTrusted(d.id);
@@ -1131,21 +1191,43 @@ function renderDevices() {
   }
 }
 
+/* The send target is picked on a short line of stations (a radiogroup):
+   "" = nobody online (send queues), "*" = all online devices, else a device id. */
+let sendTarget = "";
 function renderTargets() {
-  const sel = $("#targetSelect"); const prev = sel.value;
-  sel.innerHTML = "";
+  const box = $("#targetPicker"); box.innerHTML = "";
   const others = [...state.devices.values()].filter((d) => !d.me && !d.banned && d.online);
-  if (others.length > 1) { const o = el("option"); o.value = "*"; o.textContent = "All devices (" + others.length + ")"; sel.appendChild(o); }
-  for (const d of others) { const o = el("option"); o.value = d.id; o.textContent = d.name; sel.appendChild(o); }
-  if (!others.length) {
+  const opts = others.map((d) => ({ id: d.id, name: d.name }));
+  if (others.length > 1) opts.unshift({ id: "*", name: "All devices" });
+  if (!opts.length) {
+    sendTarget = "";
     const anyLinked = [...state.devices.values()].some((d) => !d.me);
-    const o = el("option"); o.value = ""; o.textContent = anyLinked ? "No devices online" : "No devices linked";
-    sel.appendChild(o);
+    box.appendChild(el("span", "pick-none", anyLinked ? "No devices online. Files you send now wait for one." : "No devices linked yet."));
+    return;
   }
-  // Assigning a value with no matching <option> leaves the control blank, so
-  // only restore a selection that still exists; otherwise fall back to the top.
-  if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
-  else sel.selectedIndex = 0;
+  // keep a choice that still exists; otherwise fall back to the first stop
+  if (!opts.some((o) => o.id === sendTarget)) sendTarget = opts[0].id;
+  for (const o of opts) {
+    const on = o.id === sendTarget;
+    const b = el("button", "pick" + (o.id === "*" ? " all" : ""));
+    b.type = "button"; b.dataset.id = o.id;
+    b.setAttribute("role", "radio"); b.setAttribute("aria-checked", on ? "true" : "false");
+    b.tabIndex = on ? 0 : -1;   // roving tabindex: the group is one tab stop
+    b.innerHTML = '<span class="stop" aria-hidden="true"></span><span class="pick-name">' + escapeHtml(o.name) + '</span>';
+    b.onclick = () => { sendTarget = o.id; renderTargets(); };
+    box.appendChild(b);
+  }
+}
+// radiogroup keys: arrows move the choice and focus together, wrapping at the ends
+function onPickerKey(e) {
+  const picks = $$("#targetPicker .pick");
+  const i = picks.findIndex((p) => p.dataset.id === sendTarget);
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (!step || i < 0) return;
+  e.preventDefault();
+  sendTarget = picks[(i + step + picks.length) % picks.length].dataset.id;
+  renderTargets();
+  $('#targetPicker .pick[aria-checked="true"]').focus();
 }
 
 function renderSelected() {
@@ -1157,7 +1239,7 @@ function renderSelected() {
       '<div class="file-ic">' + escapeHtml(fileExt(f.name)) + '</div>' +
       '<div class="file-meta"><div class="file-name">' + escapeHtml(f.name) + '</div>' +
       '<div class="file-sub">' + fmtBytes(f.size) + '</div></div>';
-    const x = el("button", "x-btn", "✕"); x.title = "Remove";
+    const x = el("button", "x-btn", X_ICON); x.title = "Remove"; x.setAttribute("aria-label", "Remove " + f.name);
     x.onclick = () => { state.selected.splice(i, 1); renderSelected(); };
     row.appendChild(x); list.appendChild(row);
   });
@@ -1186,37 +1268,57 @@ function renderAggregate() {
     (eta > 1 && isFinite(eta) ? ' · ' + escapeHtml(fmtDuration(eta)) + ' left' : '') + '</span>';
 }
 
+/* The board. Each transfer is one row: time, file, route, status. When a
+   row's status changes, only its status cell flips (the split-flap move). */
+const _lastStatus = new Map();
 function renderTransfers() {
   const list = $("#transfersList");
   renderAggregate();
-  if (!state.transfers.size && !state.outbox.length) { list.innerHTML = ""; list.appendChild(emptyState("list", "No active transfers", "Sent and received files will appear here while in flight.")); return; }
-  list.innerHTML = "";
+  if (!state.transfers.size && !state.outbox.length) {
+    _lastStatus.clear();
+    list.innerHTML = ""; list.appendChild(emptyState("list", "Nothing on the board", "Files you send or receive show up here while they travel."));
+    return;
+  }
+  list.innerHTML = '<div class="board-cols" aria-hidden="true"><span>Time</span><span>File</span><span>Route</span><span>Status</span></div>';
   for (const q of state.outbox) {
     const row = el("div", "transfer queued");
     row.innerHTML =
-      '<div class="t-head"><span class="badge dir-sent">⏸ Queued</span><span class="t-name">' + escapeHtml(q.file.name) + '</span></div>' +
-      '<div class="t-sub"><span>Waiting for a device to come online (kept until this app closes)</span><span>' + fmtBytes(q.file.size) + '</span></div>';
-    const x = el("button", "x-btn", "✕"); x.title = "Remove from queue"; x.setAttribute("aria-label", "Remove " + q.file.name + " from queue");
+      '<span class="c-time">' + clock(q.ts) + '</span>' +
+      '<div class="c-file"><span class="t-name">' + escapeHtml(q.file.name) + '</span>' +
+      '<span class="t-sub">Waits until a device comes online (kept until this app closes) · ' + fmtBytes(q.file.size) + '</span></div>' +
+      '<span class="c-route"></span>' +
+      '<div class="c-status"><span class="flap">Queued</span></div>';
+    const acts = el("div", "t-actions");
+    const x = el("button", "btn ghost sm", "Remove"); x.setAttribute("aria-label", "Remove " + q.file.name + " from queue");
     x.onclick = () => { state.outbox = state.outbox.filter((o) => o.id !== q.id); renderTransfers(); };
-    row.querySelector(".t-head").appendChild(x);
+    acts.appendChild(x); row.appendChild(acts);
     list.appendChild(row);
   }
   for (const t of state.transfers.values()) {
-    const dirBadge = t.dir === "sent" ? '<span class="badge dir-sent">↑ Sending</span>' : '<span class="badge dir-recv">↓ Receiving</span>';
     const bad = t.status === "failed" || t.status === "error";
+    const live = t.status === "sending" || t.status === "receiving";
     const statusTxt =
-      t.status === "done" ? "Complete"
+      t.status === "done" ? (t.dir === "sent" ? "Delivered" : "Arrived")
       : t.status === "blocked" ? "Blocked"
       : t.status === "declined" ? "Declined"
-      : bad ? escapeHtml(t.error || "Failed")
-      : t.status === "awaiting" ? "Waiting for " + escapeHtml(t.peer) + " to accept…"
-      : (t.dir === "sent" ? "to " : "from ") + escapeHtml(t.peer);
-    const node = el("div", "transfer" + (bad ? " failed" : ""));
+      : bad ? "Failed"
+      : t.status === "awaiting" ? "Waiting"
+      : t.dir === "sent" ? "Sending" : "Receiving";
+    const sub = bad ? escapeHtml(t.error || "The transfer stopped.")
+      : t.status === "awaiting" ? "Waiting for " + escapeHtml(t.peer) + " to accept · " + fmtBytes(t.size)
+      : (t.dir === "sent" ? "To " : "From ") + escapeHtml(t.peer) + " · " + fmtBytes(t.size);
+    const route = peerRoute.get(t.dir === "sent" ? t.to : t.from);
+    const flip = _lastStatus.has(t.id) && _lastStatus.get(t.id) !== t.status;
+    _lastStatus.set(t.id, t.status);
+    const node = el("div", "transfer" + (bad ? " failed" : "") + (t.status === "blocked" ? " blocked" : "") + (t.status === "done" ? " done" : "") + (live ? " live" : ""));
     node.dataset.tid = t.id;
     node.innerHTML =
-      '<div class="t-head">' + dirBadge + '<span class="t-name">' + escapeHtml(t.name) + '</span><span class="t-pct">' + (t.status === "blocked" ? "⛔" : bad ? "!" : t.progress + "%") + '</span></div>' +
-      '<div class="bar"><i style="width:' + (t.status === "blocked" || bad ? 100 : t.progress) + '%;' + (t.status === "blocked" || bad ? "background:var(--danger)" : "") + '"></i></div>' +
-      '<div class="t-sub"><span>' + statusTxt + '</span><span class="t-rate">' + escapeHtml(rateText(t)) + '</span><span>' + fmtBytes(t.size) + '</span></div>';
+      '<span class="c-time">' + clock(t.ts) + '</span>' +
+      '<div class="c-file"><span class="t-name">' + escapeHtml(t.name) + '</span><span class="t-sub">' + sub + '</span></div>' +
+      routeCell(route) +
+      '<div class="c-status"><span class="flap' + (flip ? " flip" : "") + '">' + statusTxt + '</span>' +
+      '<span class="t-pct">' + (live ? t.progress + "%" : "") + '</span><span class="t-rate">' + (live ? escapeHtml(rateText(t)) : "") + '</span></div>' +
+      '<div class="bar"><i style="width:' + (t.status === "blocked" || bad ? 100 : t.progress) + '%"></i></div>';
     // A stalled or failed send is recoverable: resend it, or clear it away.
     if (bad) {
       const acts = el("div", "t-actions");
@@ -1232,6 +1334,7 @@ function renderTransfers() {
     }
     list.appendChild(node);
   }
+  for (const id of _lastStatus.keys()) if (!state.transfers.has(id)) _lastStatus.delete(id);
 }
 
 /* In-flight progress updates fire once per 16 KB chunk. Rebuilding the whole
@@ -1257,7 +1360,7 @@ function flushProgress() {
     const bar = row.querySelector(".bar > i");
     if (bar) bar.style.width = (t.status === "blocked" ? 100 : t.progress) + "%";
     const pctEl = row.querySelector(".t-pct");
-    if (pctEl) pctEl.textContent = t.status === "blocked" ? "⛔" : t.progress + "%";
+    if (pctEl) pctEl.textContent = t.status === "blocked" ? "" : t.progress + "%";
     // mirror progress into the floating download box, if it exists
     const box = document.querySelector('.dlbox[data-tid="' + CSS.escape(tid) + '"]');
     if (box) {
@@ -1274,25 +1377,36 @@ function flushProgress() {
   if (needFull) renderTransfers();
 }
 
+/* Finished transfers use the board's own grid (time, file, route, status).
+   An entry flips the first time it is drawn after the initial render, so the
+   arrival itself is the flip; entries already there at launch stay still. */
+const _seenHist = new Set();
+let _histPrimed = false;
 function buildHistRow(h) {
-  const row = el("div", "hist-row");
-  const dir = h.dir === "sent" ? '<span class="badge dir-sent">↑ Sent</span>' : '<span class="badge dir-recv">↓ Received</span>';
-  const scan = h.scan === "clean" ? '<span class="badge scan">🛡 Clean</span>' : h.scan === "unscanned" ? '<span class="badge">Unscanned</span>' : "";
+  const row = el("div", "transfer done hist-row");
+  const flip = _histPrimed && !_seenHist.has(h.id);
+  _seenHist.add(h.id);
+  // Scanning stays low-key: only an unscanned file is worth a word.
+  const scan = h.scan === "unscanned" ? " · not scanned" : "";
   row.innerHTML =
-    '<div class="file-ic">' + escapeHtml(fileExt(h.name)) + '</div>' +
-    '<div class="hist-meta"><div class="hist-name">' + escapeHtml(h.name) + '</div>' +
-    '<div class="hist-sub">' + dir + scan + '<span>' + fmtBytes(h.size) + '</span><span>·</span><span>' + (h.dir === "sent" ? "to " : "from ") + escapeHtml(h.peer) + '</span><span>·</span><span>' + fmtTime(h.ts) + '</span></div></div>';
+    '<span class="c-time" title="' + escapeHtml(new Date(h.ts).toLocaleString()) + '">' + clock(h.ts) + '</span>' +
+    '<div class="c-file"><span class="t-name">' + escapeHtml(h.name) + '</span>' +
+    '<span class="t-sub">' + (h.dir === "sent" ? "To " : "From ") + escapeHtml(h.peer) + " · " + fmtBytes(h.size) + scan + '</span></div>' +
+    routeCell(h.route) +
+    '<div class="c-status"><span class="flap' + (flip ? " flip" : "") + '">' + (h.dir === "sent" ? "Delivered" : "Arrived") + '</span></div>';
+  const acts = el("div", "t-actions");
   // Already on disk: offer to open it or show it where it landed.
   if (h.savedPath && folderSaveAvailable()) {
     const o = el("button", "btn ghost sm", "Open"); o.title = h.savedPath;
-    o.onclick = () => openSaved(h.savedPath); row.appendChild(o);
+    o.onclick = () => openSaved(h.savedPath); acts.appendChild(o);
     const sh = el("button", "btn ghost sm", "Show"); sh.title = "Show in folder";
-    sh.onclick = () => revealSaved(h.savedPath); row.appendChild(sh);
+    sh.onclick = () => revealSaved(h.savedPath); acts.appendChild(sh);
   }
   if (hasCopy(h)) {
-    const v = el("button", "btn ghost sm", "View"); v.onclick = () => previewHistory(h.id); row.appendChild(v);
-    const b = el("button", "btn ghost sm", "Download"); b.onclick = () => downloadHistory(h.id); row.appendChild(b);
+    const v = el("button", "btn ghost sm", "View"); v.onclick = () => previewHistory(h.id); acts.appendChild(v);
+    const b = el("button", "btn ghost sm", "Download"); b.onclick = () => downloadHistory(h.id); acts.appendChild(b);
   }
+  if (acts.childElementCount) row.appendChild(acts);
   return row;
 }
 
@@ -1331,17 +1445,19 @@ function renderHistory() {
   if (!older.length) {
     list.appendChild(histQuery
       ? emptyState("clock", "No matches", 'Nothing in history matches "' + histQuery + '".')
-      : emptyState("clock", "No older history", "Transfers older than 24 hours move here from the main panel."));
+      : emptyState("clock", "No older history", "Transfers older than 24 hours move here from the Overview board."));
+    _histPrimed = true;
     return;
   }
   for (const h of older) list.appendChild(buildHistRow(h));
+  _histPrimed = true;
 }
 
 function renderIncidents() {
   const list = $("#incidentsList");
   const dot = $('.tab[data-tab="incidents"] .tabdot');
   list.innerHTML = "";
-  if (!state.incidents.length) { list.appendChild(emptyState("shield", "No incidents", "Blocked transfers and quarantines will be logged here.")); if (dot) dot.remove(); return; }
+  if (!state.incidents.length) { list.appendChild(emptyState("line", "No blocked files", "Files stopped by content safety scanning are listed here.")); if (dot) dot.remove(); return; }
   const tabBtn = $('.tab[data-tab="incidents"]');
   if (!dot && tabBtn) tabBtn.appendChild(el("span", "tabdot"));
   for (const inc of state.incidents) {
@@ -1377,10 +1493,9 @@ function emptyState(icon, title, sub) {
     link: '<path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 0 1 0 10h-2"/><path d="M8 12h8"/>',
     list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    shield: '<path d="M12 2 4 6v6c0 5 3.5 8 8 10 4.5-2 8-5 8-10V6l-8-4z"/>'
+    line: '<path d="M5 12h14"/><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="12" r="2.5"/>'
   };
-  const e = el("div", "empty", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + (icons[icon] || "") + '</svg><div style="font-weight:600;color:var(--text)">' + title + '</div><div style="font-size:13px;margin-top:2px">' + sub + '</div>');
-  return e;
+  return el("div", "empty", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (icons[icon] || "") + '</svg><div class="empty-title">' + escapeHtml(title) + '</div><div>' + escapeHtml(sub) + '</div>');
 }
 
 /* ====================================================================
@@ -1758,6 +1873,7 @@ function setActiveTab(name, focusTab = false) {
     if (on && focusTab) t.focus();
   });
   $$(".tabpane").forEach((p) => p.classList.toggle("hide", p.dataset.pane !== name));
+  document.body.dataset.tab = name;
 }
 
 function toast(kind, title, msg, actions) {
@@ -1801,7 +1917,10 @@ function closeIncoming() {
 
 /* ---- theme ---- */
 function applyTheme(theme) {
-  document.documentElement.setAttribute("data-theme", theme);
+  const root = document.documentElement;
+  root.classList.add("theme-swap");
+  root.setAttribute("data-theme", theme);
+  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("theme-swap")));
   state.settings.theme = theme; saveSettings();
   $("#themeIcon").innerHTML = theme === "dark"
     ? '<path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/>'
@@ -1994,6 +2113,8 @@ function init() {
     setActiveTab(tabEls[j].dataset.tab, true);
   });
 
+  $("#targetPicker").addEventListener("keydown", onPickerKey);
+
   // dialog keyboard handling (Escape + focus trap) for any open modal
   document.addEventListener("keydown", handleModalKeydown);
 
@@ -2046,6 +2167,9 @@ function init() {
   // link modal
   const scrim = $("#linkScrim");
   $("#linkBtn").addEventListener("click", openLinkModal);
+  // Unpaired Overview: the pairing platform opens the link panel on the chosen side.
+  $("#platformCreate").addEventListener("click", () => { setSeg("create"); createFreshCode(); openModal($("#linkScrim")); });
+  $("#platformJoin").addEventListener("click", () => { setSeg("join"); openModal($("#linkScrim")); });
   $("#modalClose").addEventListener("click", () => { stopScan(); closeModal(scrim); });
   scrim.addEventListener("click", (e) => { if (e.target === scrim) { stopScan(); closeModal(scrim); } });
   $("#segCreate").addEventListener("click", () => { setSeg("create"); createFreshCode(); });
@@ -2143,6 +2267,9 @@ function init() {
   }
 
   renderAll();
+  // One orchestrated load sequence (CSS is gated on body.boot and prefers-reduced-motion).
+  document.body.classList.add("boot");
+  setTimeout(() => document.body.classList.remove("boot"), 1400);
 
   // Desktop: after the window is recreated from the tray, the webview reloads
   // fresh — rejoin the network the background helper is still holding.

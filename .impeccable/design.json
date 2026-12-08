@@ -1,0 +1,842 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-08T06:42:17.655Z",
+  "title": "Design System: Streamlined",
+  "extensions": {
+    "colorMeta": {
+      "signal": {
+        "role": "primary",
+        "displayName": "Signal Red",
+        "canonical": "#d42a20",
+        "oklch": "oklch(56.5% 0.206 29)",
+        "tonalRamp": [
+          "oklch(15% 0.105 29)",
+          "oklch(26.4% 0.16 29)",
+          "oklch(37.9% 0.194 29)",
+          "oklch(49.3% 0.206 29)",
+          "oklch(60.7% 0.197 29)",
+          "oklch(72.1% 0.166 29)",
+          "oklch(83.6% 0.113 29)",
+          "oklch(95% 0.039 29)"
+        ]
+      },
+      "signal-deep": {
+        "role": "primary",
+        "displayName": "Deep Signal",
+        "canonical": "#a91f17",
+        "oklch": "oklch(47.7% 0.174 29)",
+        "tonalRamp": [
+          "oklch(15% 0.089 29)",
+          "oklch(26.4% 0.136 29)",
+          "oklch(37.9% 0.164 29)",
+          "oklch(49.3% 0.174 29)",
+          "oklch(60.7% 0.166 29)",
+          "oklch(72.1% 0.14 29)",
+          "oklch(83.6% 0.096 29)",
+          "oklch(95% 0.033 29)"
+        ]
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Platform White",
+        "canonical": "#eef0ef",
+        "oklch": "oklch(95.3% 0.003 165.1)",
+        "tonalRamp": [
+          "oklch(15% 0.001 165.1)",
+          "oklch(26.4% 0.002 165.1)",
+          "oklch(37.9% 0.002 165.1)",
+          "oklch(49.3% 0.003 165.1)",
+          "oklch(60.7% 0.002 165.1)",
+          "oklch(72.1% 0.002 165.1)",
+          "oklch(83.6% 0.001 165.1)",
+          "oklch(95% 0 165.1)"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Panel",
+        "canonical": "#ffffff",
+        "oklch": "oklch(100% 0 89.9)",
+        "tonalRamp": [
+          "oklch(15% 0 89.9)",
+          "oklch(26.4% 0 89.9)",
+          "oklch(37.9% 0 89.9)",
+          "oklch(49.3% 0 89.9)",
+          "oklch(60.7% 0 89.9)",
+          "oklch(72.1% 0 89.9)",
+          "oklch(83.6% 0 89.9)",
+          "oklch(95% 0 89.9)"
+        ]
+      },
+      "panel-2": {
+        "role": "neutral",
+        "displayName": "Panel Tint",
+        "canonical": "#f5f6f5",
+        "oklch": "oklch(97.2% 0.002 145.6)",
+        "tonalRamp": [
+          "oklch(15% 0.001 145.6)",
+          "oklch(26.4% 0.001 145.6)",
+          "oklch(37.9% 0.002 145.6)",
+          "oklch(49.3% 0.002 145.6)",
+          "oklch(60.7% 0.002 145.6)",
+          "oklch(72.1% 0.001 145.6)",
+          "oklch(83.6% 0.001 145.6)",
+          "oklch(95% 0 145.6)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#141a20",
+        "oklch": "oklch(21.4% 0.015 248.5)",
+        "tonalRamp": [
+          "oklch(15% 0.008 248.5)",
+          "oklch(26.4% 0.012 248.5)",
+          "oklch(37.9% 0.014 248.5)",
+          "oklch(49.3% 0.015 248.5)",
+          "oklch(60.7% 0.014 248.5)",
+          "oklch(72.1% 0.012 248.5)",
+          "oklch(83.6% 0.008 248.5)",
+          "oklch(95% 0.003 248.5)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "canonical": "#4d5762",
+        "oklch": "oklch(45.2% 0.022 250.8)",
+        "tonalRamp": [
+          "oklch(15% 0.011 250.8)",
+          "oklch(26.4% 0.017 250.8)",
+          "oklch(37.9% 0.021 250.8)",
+          "oklch(49.3% 0.022 250.8)",
+          "oklch(60.7% 0.021 250.8)",
+          "oklch(72.1% 0.018 250.8)",
+          "oklch(83.6% 0.012 250.8)",
+          "oklch(95% 0.004 250.8)"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "#d3d8dc",
+        "oklch": "oklch(88% 0.008 241.7)",
+        "tonalRamp": [
+          "oklch(15% 0.004 241.7)",
+          "oklch(26.4% 0.006 241.7)",
+          "oklch(37.9% 0.007 241.7)",
+          "oklch(49.3% 0.008 241.7)",
+          "oklch(60.7% 0.007 241.7)",
+          "oklch(72.1% 0.006 241.7)",
+          "oklch(83.6% 0.004 241.7)",
+          "oklch(95% 0.001 241.7)"
+        ]
+      },
+      "rule-strong": {
+        "role": "neutral",
+        "displayName": "Strong Rule",
+        "canonical": "#aeb7bf",
+        "oklch": "oklch(77.5% 0.015 244.8)",
+        "tonalRamp": [
+          "oklch(15% 0.008 244.8)",
+          "oklch(26.4% 0.012 244.8)",
+          "oklch(37.9% 0.014 244.8)",
+          "oklch(49.3% 0.015 244.8)",
+          "oklch(60.7% 0.015 244.8)",
+          "oklch(72.1% 0.012 244.8)",
+          "oklch(83.6% 0.008 244.8)",
+          "oklch(95% 0.003 244.8)"
+        ]
+      },
+      "board": {
+        "role": "neutral",
+        "displayName": "Night Board",
+        "canonical": "#16202b",
+        "oklch": "oklch(23.9% 0.026 251.3)",
+        "tonalRamp": [
+          "oklch(15% 0.013 251.3)",
+          "oklch(26.4% 0.02 251.3)",
+          "oklch(37.9% 0.024 251.3)",
+          "oklch(49.3% 0.026 251.3)",
+          "oklch(60.7% 0.024 251.3)",
+          "oklch(72.1% 0.021 251.3)",
+          "oklch(83.6% 0.014 251.3)",
+          "oklch(95% 0.005 251.3)"
+        ]
+      },
+      "board-2": {
+        "role": "neutral",
+        "displayName": "Board 2",
+        "canonical": "#1e2a37",
+        "oklch": "oklch(28% 0.029 250.9)",
+        "tonalRamp": [
+          "oklch(15% 0.015 250.9)",
+          "oklch(26.4% 0.023 250.9)",
+          "oklch(37.9% 0.028 250.9)",
+          "oklch(49.3% 0.029 250.9)",
+          "oklch(60.7% 0.028 250.9)",
+          "oklch(72.1% 0.024 250.9)",
+          "oklch(83.6% 0.016 250.9)",
+          "oklch(95% 0.006 250.9)"
+        ]
+      },
+      "board-ink": {
+        "role": "neutral",
+        "displayName": "Board Ink",
+        "canonical": "#eef3f7",
+        "oklch": "oklch(96.2% 0.008 241.7)",
+        "tonalRamp": [
+          "oklch(15% 0.004 241.7)",
+          "oklch(26.4% 0.006 241.7)",
+          "oklch(37.9% 0.007 241.7)",
+          "oklch(49.3% 0.008 241.7)",
+          "oklch(60.7% 0.007 241.7)",
+          "oklch(72.1% 0.006 241.7)",
+          "oklch(83.6% 0.004 241.7)",
+          "oklch(95% 0.001 241.7)"
+        ]
+      },
+      "board-muted": {
+        "role": "neutral",
+        "displayName": "Board Muted",
+        "canonical": "#a3b2c1",
+        "oklch": "oklch(75.7% 0.027 248.2)",
+        "tonalRamp": [
+          "oklch(15% 0.014 248.2)",
+          "oklch(26.4% 0.021 248.2)",
+          "oklch(37.9% 0.026 248.2)",
+          "oklch(49.3% 0.027 248.2)",
+          "oklch(60.7% 0.026 248.2)",
+          "oklch(72.1% 0.022 248.2)",
+          "oklch(83.6% 0.015 248.2)",
+          "oklch(95% 0.005 248.2)"
+        ]
+      },
+      "board-rule": {
+        "role": "neutral",
+        "displayName": "Board Rule",
+        "canonical": "#2c3a48",
+        "oklch": "oklch(34.2% 0.031 248.7)",
+        "tonalRamp": [
+          "oklch(15% 0.016 248.7)",
+          "oklch(26.4% 0.024 248.7)",
+          "oklch(37.9% 0.029 248.7)",
+          "oklch(49.3% 0.031 248.7)",
+          "oklch(60.7% 0.029 248.7)",
+          "oklch(72.1% 0.025 248.7)",
+          "oklch(83.6% 0.017 248.7)",
+          "oklch(95% 0.006 248.7)"
+        ]
+      },
+      "yellow": {
+        "role": "secondary",
+        "displayName": "Departure Yellow",
+        "canonical": "#f4c20d",
+        "oklch": "oklch(83.5% 0.169 89.6)",
+        "tonalRamp": [
+          "oklch(15% 0.086 89.6)",
+          "oklch(26.4% 0.131 89.6)",
+          "oklch(37.9% 0.159 89.6)",
+          "oklch(49.3% 0.169 89.6)",
+          "oklch(60.7% 0.161 89.6)",
+          "oklch(72.1% 0.136 89.6)",
+          "oklch(83.6% 0.093 89.6)",
+          "oklch(95% 0.032 89.6)"
+        ]
+      },
+      "yellow-ink": {
+        "role": "secondary",
+        "displayName": "Yellow Ink",
+        "canonical": "#1b1600",
+        "oklch": "oklch(20% 0.041 98.4)",
+        "tonalRamp": [
+          "oklch(15% 0.021 98.4)",
+          "oklch(26.4% 0.032 98.4)",
+          "oklch(37.9% 0.039 98.4)",
+          "oklch(49.3% 0.041 98.4)",
+          "oklch(60.7% 0.04 98.4)",
+          "oklch(72.1% 0.033 98.4)",
+          "oklch(83.6% 0.023 98.4)",
+          "oklch(95% 0.008 98.4)"
+        ]
+      },
+      "good": {
+        "role": "state",
+        "displayName": "Good",
+        "canonical": "#17804a",
+        "oklch": "oklch(53% 0.124 154.6)",
+        "tonalRamp": [
+          "oklch(15% 0.063 154.6)",
+          "oklch(26.4% 0.096 154.6)",
+          "oklch(37.9% 0.117 154.6)",
+          "oklch(49.3% 0.124 154.6)",
+          "oklch(60.7% 0.118 154.6)",
+          "oklch(72.1% 0.1 154.6)",
+          "oklch(83.6% 0.068 154.6)",
+          "oklch(95% 0.024 154.6)"
+        ]
+      },
+      "warn": {
+        "role": "state",
+        "displayName": "Warn",
+        "canonical": "#9a5b00",
+        "oklch": "oklch(53.1% 0.119 65.1)",
+        "tonalRamp": [
+          "oklch(15% 0.061 65.1)",
+          "oklch(26.4% 0.093 65.1)",
+          "oklch(37.9% 0.112 65.1)",
+          "oklch(49.3% 0.119 65.1)",
+          "oklch(60.7% 0.114 65.1)",
+          "oklch(72.1% 0.096 65.1)",
+          "oklch(83.6% 0.065 65.1)",
+          "oklch(95% 0.023 65.1)"
+        ]
+      },
+      "danger": {
+        "role": "state",
+        "displayName": "Danger",
+        "canonical": "#b3261e",
+        "oklch": "oklch(50.1% 0.178 28.7)",
+        "tonalRamp": [
+          "oklch(15% 0.091 28.7)",
+          "oklch(26.4% 0.139 28.7)",
+          "oklch(37.9% 0.168 28.7)",
+          "oklch(49.3% 0.178 28.7)",
+          "oklch(60.7% 0.17 28.7)",
+          "oklch(72.1% 0.143 28.7)",
+          "oklch(83.6% 0.098 28.7)",
+          "oklch(95% 0.034 28.7)"
+        ]
+      },
+      "board-good": {
+        "role": "state",
+        "displayName": "Board Good",
+        "canonical": "#74d6a0",
+        "oklch": "oklch(80.2% 0.122 157.9)",
+        "tonalRamp": [
+          "oklch(15% 0.062 157.9)",
+          "oklch(26.4% 0.095 157.9)",
+          "oklch(37.9% 0.114 157.9)",
+          "oklch(49.3% 0.122 157.9)",
+          "oklch(60.7% 0.116 157.9)",
+          "oklch(72.1% 0.098 157.9)",
+          "oklch(83.6% 0.067 157.9)",
+          "oklch(95% 0.023 157.9)"
+        ]
+      },
+      "board-warn": {
+        "role": "state",
+        "displayName": "Board Warn",
+        "canonical": "#ffb547",
+        "oklch": "oklch(82.4% 0.149 73.3)",
+        "tonalRamp": [
+          "oklch(15% 0.076 73.3)",
+          "oklch(26.4% 0.116 73.3)",
+          "oklch(37.9% 0.14 73.3)",
+          "oklch(49.3% 0.149 73.3)",
+          "oklch(60.7% 0.142 73.3)",
+          "oklch(72.1% 0.119 73.3)",
+          "oklch(83.6% 0.082 73.3)",
+          "oklch(95% 0.028 73.3)"
+        ]
+      },
+      "board-danger": {
+        "role": "state",
+        "displayName": "Board Danger",
+        "canonical": "#ff8d82",
+        "oklch": "oklch(76.4% 0.14 26.6)",
+        "tonalRamp": [
+          "oklch(15% 0.071 26.6)",
+          "oklch(26.4% 0.109 26.6)",
+          "oklch(37.9% 0.132 26.6)",
+          "oklch(49.3% 0.14 26.6)",
+          "oklch(60.7% 0.133 26.6)",
+          "oklch(72.1% 0.112 26.6)",
+          "oklch(83.6% 0.077 26.6)",
+          "oklch(95% 0.027 26.6)"
+        ]
+      },
+      "signal-dark": {
+        "role": "primary",
+        "displayName": "Signal (dark)",
+        "canonical": "#c4261d",
+        "oklch": "oklch(53.2% 0.194 29)",
+        "tonalRamp": [
+          "oklch(15% 0.099 29)",
+          "oklch(26.4% 0.151 29)",
+          "oklch(37.9% 0.183 29)",
+          "oklch(49.3% 0.194 29)",
+          "oklch(60.7% 0.186 29)",
+          "oklch(72.1% 0.156 29)",
+          "oklch(83.6% 0.107 29)",
+          "oklch(95% 0.037 29)"
+        ]
+      },
+      "signal-deep-dark": {
+        "role": "primary",
+        "displayName": "Signal Deep (dark)",
+        "canonical": "#a01e16",
+        "oklch": "oklch(45.9% 0.167 29.1)",
+        "tonalRamp": [
+          "oklch(15% 0.085 29.1)",
+          "oklch(26.4% 0.13 29.1)",
+          "oklch(37.9% 0.157 29.1)",
+          "oklch(49.3% 0.167 29.1)",
+          "oklch(60.7% 0.159 29.1)",
+          "oklch(72.1% 0.134 29.1)",
+          "oklch(83.6% 0.092 29.1)",
+          "oklch(95% 0.032 29.1)"
+        ]
+      },
+      "ground-dark": {
+        "role": "neutral",
+        "displayName": "Night Platform",
+        "canonical": "#0f1a26",
+        "oklch": "oklch(21.4% 0.029 251.3)",
+        "tonalRamp": [
+          "oklch(15% 0.015 251.3)",
+          "oklch(26.4% 0.022 251.3)",
+          "oklch(37.9% 0.027 251.3)",
+          "oklch(49.3% 0.029 251.3)",
+          "oklch(60.7% 0.027 251.3)",
+          "oklch(72.1% 0.023 251.3)",
+          "oklch(83.6% 0.016 251.3)",
+          "oklch(95% 0.005 251.3)"
+        ]
+      },
+      "panel-dark": {
+        "role": "neutral",
+        "displayName": "Panel (dark)",
+        "canonical": "#15222f",
+        "oklch": "oklch(24.6% 0.031 249.2)",
+        "tonalRamp": [
+          "oklch(15% 0.016 249.2)",
+          "oklch(26.4% 0.024 249.2)",
+          "oklch(37.9% 0.029 249.2)",
+          "oklch(49.3% 0.031 249.2)",
+          "oklch(60.7% 0.029 249.2)",
+          "oklch(72.1% 0.025 249.2)",
+          "oklch(83.6% 0.017 249.2)",
+          "oklch(95% 0.006 249.2)"
+        ]
+      },
+      "panel-2-dark": {
+        "role": "neutral",
+        "displayName": "Panel 2 (dark)",
+        "canonical": "#1b2a39",
+        "oklch": "oklch(27.9% 0.035 249.2)",
+        "tonalRamp": [
+          "oklch(15% 0.018 249.2)",
+          "oklch(26.4% 0.027 249.2)",
+          "oklch(37.9% 0.032 249.2)",
+          "oklch(49.3% 0.035 249.2)",
+          "oklch(60.7% 0.033 249.2)",
+          "oklch(72.1% 0.028 249.2)",
+          "oklch(83.6% 0.019 249.2)",
+          "oklch(95% 0.007 249.2)"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Ink (dark)",
+        "canonical": "#e9eef2",
+        "oklch": "oklch(94.6% 0.008 241.7)",
+        "tonalRamp": [
+          "oklch(15% 0.004 241.7)",
+          "oklch(26.4% 0.006 241.7)",
+          "oklch(37.9% 0.007 241.7)",
+          "oklch(49.3% 0.008 241.7)",
+          "oklch(60.7% 0.007 241.7)",
+          "oklch(72.1% 0.006 241.7)",
+          "oklch(83.6% 0.004 241.7)",
+          "oklch(95% 0.001 241.7)"
+        ]
+      },
+      "muted-dark": {
+        "role": "neutral",
+        "displayName": "Muted (dark)",
+        "canonical": "#9eabb7",
+        "oklch": "oklch(73.5% 0.023 246)",
+        "tonalRamp": [
+          "oklch(15% 0.012 246)",
+          "oklch(26.4% 0.018 246)",
+          "oklch(37.9% 0.021 246)",
+          "oklch(49.3% 0.023 246)",
+          "oklch(60.7% 0.022 246)",
+          "oklch(72.1% 0.018 246)",
+          "oklch(83.6% 0.012 246)",
+          "oklch(95% 0.004 246)"
+        ]
+      },
+      "rule-dark": {
+        "role": "neutral",
+        "displayName": "Rule (dark)",
+        "canonical": "#26364a",
+        "oklch": "oklch(32.8% 0.042 254.4)",
+        "tonalRamp": [
+          "oklch(15% 0.021 254.4)",
+          "oklch(26.4% 0.032 254.4)",
+          "oklch(37.9% 0.039 254.4)",
+          "oklch(49.3% 0.042 254.4)",
+          "oklch(60.7% 0.04 254.4)",
+          "oklch(72.1% 0.033 254.4)",
+          "oklch(83.6% 0.023 254.4)",
+          "oklch(95% 0.008 254.4)"
+        ]
+      },
+      "rule-strong-dark": {
+        "role": "neutral",
+        "displayName": "Rule Strong (dark)",
+        "canonical": "#415468",
+        "oklch": "oklch(43.8% 0.041 250.1)",
+        "tonalRamp": [
+          "oklch(15% 0.021 250.1)",
+          "oklch(26.4% 0.032 250.1)",
+          "oklch(37.9% 0.038 250.1)",
+          "oklch(49.3% 0.041 250.1)",
+          "oklch(60.7% 0.039 250.1)",
+          "oklch(72.1% 0.033 250.1)",
+          "oklch(83.6% 0.022 250.1)",
+          "oklch(95% 0.008 250.1)"
+        ]
+      },
+      "board-dark": {
+        "role": "neutral",
+        "displayName": "Board (dark)",
+        "canonical": "#1a2737",
+        "oklch": "oklch(26.9% 0.035 254.1)",
+        "tonalRamp": [
+          "oklch(15% 0.018 254.1)",
+          "oklch(26.4% 0.027 254.1)",
+          "oklch(37.9% 0.033 254.1)",
+          "oklch(49.3% 0.035 254.1)",
+          "oklch(60.7% 0.033 254.1)",
+          "oklch(72.1% 0.028 254.1)",
+          "oklch(83.6% 0.019 254.1)",
+          "oklch(95% 0.007 254.1)"
+        ]
+      },
+      "board-2-dark": {
+        "role": "neutral",
+        "displayName": "Board 2 (dark)",
+        "canonical": "#233244",
+        "oklch": "oklch(31.2% 0.038 253.5)",
+        "tonalRamp": [
+          "oklch(15% 0.02 253.5)",
+          "oklch(26.4% 0.03 253.5)",
+          "oklch(37.9% 0.036 253.5)",
+          "oklch(49.3% 0.038 253.5)",
+          "oklch(60.7% 0.036 253.5)",
+          "oklch(72.1% 0.031 253.5)",
+          "oklch(83.6% 0.021 253.5)",
+          "oklch(95% 0.007 253.5)"
+        ]
+      },
+      "board-rule-dark": {
+        "role": "neutral",
+        "displayName": "Board Rule (dark)",
+        "canonical": "#2e3e51",
+        "oklch": "oklch(35.8% 0.039 253.1)",
+        "tonalRamp": [
+          "oklch(15% 0.02 253.1)",
+          "oklch(26.4% 0.03 253.1)",
+          "oklch(37.9% 0.037 253.1)",
+          "oklch(49.3% 0.039 253.1)",
+          "oklch(60.7% 0.037 253.1)",
+          "oklch(72.1% 0.032 253.1)",
+          "oklch(83.6% 0.022 253.1)",
+          "oklch(95% 0.007 253.1)"
+        ]
+      },
+      "good-dark": {
+        "role": "state",
+        "displayName": "Good (dark)",
+        "canonical": "#5cc98b",
+        "oklch": "oklch(75.6% 0.136 156.1)",
+        "tonalRamp": [
+          "oklch(15% 0.069 156.1)",
+          "oklch(26.4% 0.105 156.1)",
+          "oklch(37.9% 0.128 156.1)",
+          "oklch(49.3% 0.136 156.1)",
+          "oklch(60.7% 0.129 156.1)",
+          "oklch(72.1% 0.109 156.1)",
+          "oklch(83.6% 0.074 156.1)",
+          "oklch(95% 0.026 156.1)"
+        ]
+      },
+      "warn-dark": {
+        "role": "state",
+        "displayName": "Warn (dark)",
+        "canonical": "#f0a23a",
+        "oklch": "oklch(77.2% 0.147 69.6)",
+        "tonalRamp": [
+          "oklch(15% 0.075 69.6)",
+          "oklch(26.4% 0.114 69.6)",
+          "oklch(37.9% 0.138 69.6)",
+          "oklch(49.3% 0.147 69.6)",
+          "oklch(60.7% 0.14 69.6)",
+          "oklch(72.1% 0.118 69.6)",
+          "oklch(83.6% 0.08 69.6)",
+          "oklch(95% 0.028 69.6)"
+        ]
+      },
+      "danger-dark": {
+        "role": "state",
+        "displayName": "Danger (dark)",
+        "canonical": "#ff7b70",
+        "oklch": "oklch(73.4% 0.163 26.6)",
+        "tonalRamp": [
+          "oklch(15% 0.083 26.6)",
+          "oklch(26.4% 0.127 26.6)",
+          "oklch(37.9% 0.153 26.6)",
+          "oklch(49.3% 0.163 26.6)",
+          "oklch(60.7% 0.155 26.6)",
+          "oklch(72.1% 0.131 26.6)",
+          "oklch(83.6% 0.089 26.6)",
+          "oklch(95% 0.031 26.6)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Unpaired pairing platform headline only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Pane titles."
+      },
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "Streamlined in the band."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Panel, board and section headings (17-18px)."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default text."
+      },
+      "body-lede": {
+        "displayName": "Lede",
+        "purpose": "Pairing platform intro, max 60ch."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Form labels, flap text, board sub-heads."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "File sublines, rates, percentages, dates."
+      },
+      "board-time": {
+        "displayName": "Board Time",
+        "purpose": "24-hour row clock, tabular."
+      },
+      "code-entry": {
+        "displayName": "Code Entry",
+        "purpose": "Pairing code input."
+      },
+      "code-display": {
+        "displayName": "Code Display",
+        "purpose": "Pairing code shown in the link dialog."
+      }
+    },
+    "shadows": [
+      {
+        "name": "dialog",
+        "value": "0 18px 50px rgba(0,0,0,.28)",
+        "purpose": "Modals only, over a rgba(10,14,18,.58) scrim."
+      },
+      {
+        "name": "toast",
+        "value": "0 10px 30px rgba(0,0,0,.18)",
+        "purpose": "Toasts."
+      },
+      {
+        "name": "download-box",
+        "value": "0 10px 30px rgba(0,0,0,.25)",
+        "purpose": "Floating receive box on tabs other than Overview."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "Load sequence, flap, switch thumb."
+      },
+      {
+        "name": "state",
+        "value": "150ms (background, border-color, color)",
+        "purpose": "Hover/active colour changes; never transform."
+      },
+      {
+        "name": "flap",
+        "value": "rotateX(-88deg) to 0, 340ms, top hinge",
+        "purpose": "Status cell change only; instant under reduced motion."
+      },
+      {
+        "name": "rise",
+        "value": "opacity 0 + translateY(6px), 600-700ms",
+        "purpose": "First-paint load sequence only (body.boot), stations staggered 70ms from 120ms."
+      },
+      {
+        "name": "draw",
+        "value": "scaleX(0) to 1, 900ms from 320ms",
+        "purpose": "Pairing-platform track drawing in once."
+      },
+      {
+        "name": "pulse",
+        "value": "opacity .35, 1.2s infinite",
+        "purpose": "Reconnecting pill dot only."
+      },
+      {
+        "name": "progress",
+        "value": "width .2s linear",
+        "purpose": "Transfer progress bars."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "stack",
+        "value": "980px",
+        "purpose": "Send and Board stack into one column."
+      },
+      {
+        "name": "phone",
+        "value": "760px",
+        "purpose": "Bottom tab bar, two-line board rows, compact band."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one action that moves something: Choose files, Create a code.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Choose files</button>",
+      "css": ".ds-btn { display:inline-flex; align-items:center; gap:8px; padding:9px 15px; border:1px solid var(--rule-strong); border-radius:3px; background:var(--panel); color:var(--ink); font:500 15px/1.2 \"Fira Sans\",\"Segoe UI\",sans-serif; cursor:pointer; transition:background .15s, border-color .15s, color .15s; } .ds-btn:focus-visible { outline:2px solid var(--focus); outline-offset:2px; } .ds-btn-primary { background:var(--signal); border-color:var(--signal); color:#fff; } .ds-btn-primary:hover { background:var(--signal-deep); border-color:var(--signal-deep); }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Every other action: Send a folder, Enter a code.",
+      "html": "<button class=\"ds-btn2\">Send a folder</button>",
+      "css": ".ds-btn2 { padding:9px 15px; border:1px solid var(--rule-strong); border-radius:3px; background:var(--panel); color:var(--ink); font:500 15px/1.2 \"Fira Sans\",\"Segoe UI\",sans-serif; cursor:pointer; transition:background .15s, border-color .15s; } .ds-btn2:hover { background:var(--panel-2); border-color:var(--muted); } .ds-btn2:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }"
+    },
+    {
+      "name": "Station Picker",
+      "kind": "chip",
+      "refersTo": "pick",
+      "description": "Send target radiogroup: linked devices as stops on a short line; the chosen one in departure yellow.",
+      "html": "<div class=\"ds-picker\" role=\"radiogroup\"><button class=\"ds-pick\" role=\"radio\" aria-checked=\"true\"><i></i>Coral Desktop</button><button class=\"ds-pick\" role=\"radio\" aria-checked=\"false\"><i></i>Pixel 8</button></div>",
+      "css": ".ds-picker { display:flex; align-items:center; font:500 15px \"Fira Sans\",\"Segoe UI\",sans-serif; } .ds-pick { position:relative; display:inline-flex; align-items:center; gap:8px; min-height:40px; padding:7px 12px 7px 10px; border:1px solid var(--rule-strong); border-radius:3px; background:var(--panel); color:var(--ink); font:inherit; cursor:pointer; } .ds-pick + .ds-pick { margin-left:22px; } .ds-pick + .ds-pick::before { content:\"\"; position:absolute; right:100%; top:50%; width:23px; height:2px; margin-top:-1px; background:var(--rule-strong); } .ds-pick i { width:12px; height:12px; border-radius:50%; border:2.5px solid var(--rule-strong); box-sizing:border-box; } .ds-pick:hover { border-color:var(--ink); } .ds-pick:focus-visible { outline:2px solid var(--focus); outline-offset:2px; } .ds-pick[aria-checked=\"true\"] { background:var(--yellow); border-color:var(--yellow); color:var(--yellow-ink); } .ds-pick[aria-checked=\"true\"] i { background:var(--yellow-ink); border-color:var(--yellow-ink); }"
+    },
+    {
+      "name": "Pairing Code Input",
+      "kind": "input",
+      "refersTo": "input-code",
+      "description": "Six-character code entry: tracked, uppercase, tabular.",
+      "html": "<label class=\"ds-field\"><span>Pairing code</span><input value=\"3E6TUT\"></label>",
+      "css": ".ds-field { display:flex; flex-direction:column; gap:6px; font-family:\"Fira Sans\",\"Segoe UI\",sans-serif; } .ds-field span { font-size:14px; font-weight:600; color:var(--muted); } .ds-field input { padding:12px 14px; border:1px solid var(--rule-strong); border-radius:3px; background:var(--panel); color:var(--ink); font:600 18px \"Fira Sans\",\"Segoe UI\",sans-serif; letter-spacing:.14em; text-transform:uppercase; font-variant-numeric:tabular-nums; } .ds-field input:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }"
+    },
+    {
+      "name": "Side Rail",
+      "kind": "nav",
+      "refersTo": null,
+      "description": "Desktop section navigation; the active row takes the ground tone and a signal-red icon. Becomes a bottom tab bar under 760px.",
+      "html": "<nav class=\"ds-rail\"><a class=\"ds-tab active\" href=\"#\"><i></i>Overview</a><a class=\"ds-tab\" href=\"#\"><i></i>Devices</a><a class=\"ds-tab\" href=\"#\"><i></i>Transfers</a></nav>",
+      "css": ".ds-rail { display:flex; flex-direction:column; gap:2px; width:220px; padding:18px 12px; background:var(--panel); border-right:1px solid var(--rule); font-family:\"Fira Sans\",\"Segoe UI\",sans-serif; } .ds-tab { display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:3px; color:var(--muted); font-size:15px; font-weight:500; text-decoration:none; transition:background .15s, color .15s; } .ds-tab i { width:14px; height:3px; background:currentColor; } .ds-tab:hover { background:var(--panel-2); color:var(--ink); } .ds-tab.active { background:var(--ground); color:var(--ink); font-weight:600; } .ds-tab.active i { background:var(--signal); } .ds-tab:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }"
+    },
+    {
+      "name": "Band and Network Line",
+      "kind": "custom",
+      "refersTo": "band",
+      "description": "Signal-red band: wordmark, devices as stations on one line, this one marked You are here.",
+      "html": "<header class=\"ds-band\"><b>Streamlined</b><span class=\"ds-st ds-here\"><i></i>Cobalt Desktop<em>You are here</em></span><span class=\"ds-st\"><i></i>Coral Desktop</span></header>",
+      "css": ".ds-band { display:flex; align-items:center; gap:14px; padding:12px 20px; background:var(--signal); color:#fff; font:500 14px \"Fira Sans\",\"Segoe UI\",sans-serif; } .ds-band b { font-size:19px; font-weight:700; letter-spacing:-.01em; } .ds-st { display:flex; align-items:center; gap:8px; flex:none; } .ds-st + .ds-st { flex:1; } .ds-st + .ds-st::before { content:\"\"; flex:1; min-width:18px; height:3px; background:#fff; margin-right:2px; } .ds-st i { width:14px; height:14px; border-radius:50%; background:#fff; } .ds-here i { width:18px; height:18px; background:var(--signal); border:5px solid #fff; box-sizing:border-box; } .ds-st em { font-style:normal; font-size:12px; font-weight:600; background:#fff; color:var(--signal); padding:1px 6px; border-radius:2px; }"
+    },
+    {
+      "name": "Departure Board",
+      "kind": "card",
+      "refersTo": "board",
+      "description": "Navy transfer board: Time | File | Route | Status, live row in yellow, finished rows dimmed with a green flap.",
+      "html": "<section class=\"ds-board\"><h2>Departures and arrivals</h2><div class=\"ds-row live\"><span class=\"t\">22:38</span><span><b>Holiday video.mp4</b><small>To Coral Desktop · 572 MB</small></span><span class=\"r\">Direct</span><span class=\"ds-flap\">Sending</span></div><div class=\"ds-row\"><span class=\"t\">22:31</span><span><b>Lease draft.docx</b><small>To Coral Desktop · 117 KB</small></span><span class=\"r\">Direct</span><span class=\"ds-flap done\">Delivered</span></div></section>",
+      "css": ".ds-board { background:var(--board); color:var(--board-ink); border-radius:3px; padding:18px 20px 20px; font:400 15px/1.45 \"Fira Sans\",\"Segoe UI\",sans-serif; } .ds-board h2 { margin:0 0 10px; font-size:17px; font-weight:600; } .ds-row { display:grid; grid-template-columns:52px minmax(0,1fr) 84px 150px; column-gap:16px; align-items:center; padding:12px 10px; border-bottom:1px solid var(--board-rule); } .ds-row:last-child { border-bottom:0; } .ds-row .t { font-weight:500; font-variant-numeric:tabular-nums; color:var(--board-muted); } .ds-row.live .t { color:var(--yellow); } .ds-row b { display:block; font-weight:500; } .ds-row small { display:block; font-size:13px; color:var(--board-muted); } .ds-row .r { font-size:14px; color:var(--board-muted); } .ds-flap { justify-self:start; padding:2px 8px; border-radius:2px; font-size:14px; font-weight:600; background:var(--board-2); color:var(--board-ink); transform-origin:50% 0; } .ds-row.live .ds-flap { background:var(--yellow); color:var(--yellow-ink); } .ds-flap.done { color:var(--board-good); } @media (prefers-reduced-motion: no-preference) { .ds-flap { animation:ds-flap .34s cubic-bezier(.16,1,.3,1); } @keyframes ds-flap { from { transform:rotateX(-88deg); } } }"
+    },
+    {
+      "name": "Signage Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "The in-page container: square, ruled, no shadow.",
+      "html": "<section class=\"ds-panel\"><h2>Send</h2><p>Drop files here or click to choose.</p></section>",
+      "css": ".ds-panel { background:var(--panel); color:var(--ink); border:1px solid var(--rule); border-radius:3px; padding:20px; font:400 15px/1.45 \"Fira Sans\",\"Segoe UI\",sans-serif; } .ds-panel h2 { margin:0 0 14px; font-size:18px; font-weight:600; } .ds-panel p { margin:0; color:var(--muted); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Private Line",
+    "overview": "Your devices are stations on one private line; a file is a departure from one and an arrival at another. The system borrows its type, palette, density and one moving part from a railway departure board and leaves every control standard. A signal-red band carries the wordmark and the network line across the full width, the ground is a cool platform white, and transfers are listed on a night-navy board with a 24-hour clock, a Route column and a status cell that flips like a split-flap display.\n\nDensity is operational, not decorative: short rows, tabular figures, plain 1px rules, square signage panels. Nothing is dressed up to look secure. Privacy is stated in words where it matters (the Security & privacy facts, the verification code beside each device) and never as a padlock or shield. Content scanning stays out of sight; the only place it surfaces on the board is the \"not scanned\" note in a finished row's subline.\n\nThe dark theme is the same railway at night: the ground drops to a deep navy (#0f1a26) and the board lifts to a slightly lighter navy (#1a2737) so it still reads as the lit object on the platform.",
+    "keyCharacteristics": [
+      "One full-width signal-red band holding the wordmark, the station line (\"You are here\" on this device) and the link status.",
+      "A navy transfer board in both themes, columns Time | File | Route | Status, size and from/to folded into the file subline.",
+      "Departure yellow reserved for what is live, selected or focused on the board.",
+      "Fira Sans only, four weights, tabular figures for every time, size, rate and code.",
+      "Square corners (2-4px), 1px rules, no soft shadow on anything that sits in the page.",
+      "One orchestrated load sequence, one signature move (the status flap), otherwise still."
+    ],
+    "rules": [
+      {
+        "name": "The One Line Rule",
+        "body": "Signal red marks the line and what travels on it: the band, station connectors, the primary action and active or checked states. It is never a fill for content panels.",
+        "section": "colors"
+      },
+      {
+        "name": "The Departure Yellow Rule",
+        "body": "Yellow means \"this, now\": a live row, the selected destination, focus on the board, selected text. A row that has finished loses it; its clock dims to muted.",
+        "section": "colors"
+      },
+      {
+        "name": "The Night Board Rule",
+        "body": "The transfer board is navy in both themes. In dark mode the ground goes darker than the board, never lighter, so the board stays the lit object.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Clock Rule",
+        "body": "Every time, size, percentage, rate, count, verification string and code uses tabular figures. Board time is 24-hour (hourCycle h23).",
+        "section": "typography"
+      },
+      {
+        "name": "The One Family Rule",
+        "body": "Fira Sans carries everything, including codes and keyboard keys. Weight and tracking make the distinctions, never a second face.",
+        "section": "typography"
+      },
+      {
+        "name": "The Signage Rule",
+        "body": "Anything that lives in the page (panels, the board, rows, the picker) has no shadow. Only modals, toasts and the download box float, and only they cast one.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** keep signal red on the line and on actions that move things; keep departure yellow on live rows, the selected destination and focus on the board.",
+      "**Do** use tabular figures and a 24-hour clock for every time, size, rate and code.",
+      "**Do** draw devices as stations on a line: dots and connectors, this device marked \"You are here\".",
+      "**Do** leave the Route cell blank until the connection reports Direct or Relay.",
+      "**Do** fold size and from/to into the file subline; the board keeps four columns (Time, File, Route, Status).",
+      "**Do** use a dashed or striped track only to mean \"not yet linked\".",
+      "**Do** let only the status cell move when a row changes, and make it instant under reduced motion."
+    ],
+    "donts": [
+      "**Don't** decorate with padlocks, shields, algorithm badges or other security costume; say what is true in words.",
+      "**Don't** build stat tiles, a card dashboard or a \"workspace\"; activity lives on the board.",
+      "**Don't** put yellow on finished rows or use it as a general accent.",
+      "**Don't** put a placeholder word (\"Unknown\", \"-\") in the Route cell.",
+      "**Don't** give in-page panels a soft shadow or rounded corners beyond 4px.",
+      "**Don't** mention content scanning on the send path; the only board mention is \"not scanned\" on an unscanned row.",
+      "**Don't** add hover lift, fade-up on scroll, or any decorative motion beyond the load sequence and the flap.",
+      "**Don't** introduce a second typeface or a system face as the primary; Segoe UI is only the offline fallback."
+    ]
+  }
+}
