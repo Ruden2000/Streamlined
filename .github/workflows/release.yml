@@ -36,7 +36,21 @@ jobs:
           body: |
             ## Streamlined ${{ github.ref_name }}
 
+            ### New look
+            - **Redesigned around a departure board.** A red band across the top shows your linked devices as stations on one line, with *You are here* marking this device. The Overview board lists every file as it departs and arrives: time, file, route and status.
+            - **See how each file travelled.** The Route column says **Direct** (straight between your devices) or **Relay** (through the encrypted relay when a direct path isn't possible).
+            - **Pick where to send at a glance.** Your devices sit as stops on a short line above the drop area; the chosen one is highlighted in yellow. Arrow keys move between them.
+            - **New app icon**, and the main sections (Overview, Devices, Transfers, Clipboard, Settings, Security & privacy) now sit in a side rail on computers and a tab bar on phones.
+            - **Security & privacy** spells out exactly what leaves your device and what the pairing server sees.
+
             ### Fixed in this release
+            - **A security fix for linked devices.** A device in your network could send specially crafted device details that the app then ran as code, which on the Windows app could have reached files on your PC. Device details are now strictly checked, the Windows app blocks injected scripts, and saving and opening files only works inside the folder you chose. If you had picked a save folder, pick it again once after updating.
+            - **Ordinary files could get a device quarantined.** The content check flagged common words, so sending something like a news article could block the sender for good. That no longer happens.
+            - **A failed receive was reported as "Complete" on the sending device.** The sender now stops, shows what went wrong and offers Retry.
+            - **The status stayed on "Waiting" after the other device accepted.** It now switches to Sending as soon as the transfer starts.
+            - **A file that couldn't be written to your save folder** (too large, folder removed) now downloads normally instead of going nowhere.
+
+            ### Fixed in 1.4.3
             - **Opening from the system tray flashed the window and closed it again (Windows).** If Streamlined had started automatically at sign-in, it kept believing it was still in that hidden start-up — so every window you opened from the tray immediately put itself away again. It looked like a crash; the app was actually hiding itself. Fixed.
             - **Files sent to a device that wasn't open just sat there silently.** If your PC was resting in the tray (or the app was closed on your phone), a file sent to it was queued without ever alerting that device — so nothing prompted you to open it. Queued files now alert your other devices straight away, once per batch.
             - **Devices linked by scanning the QR code didn't stay linked on phones.** Scanning with the phone's camera opens the link in the *browser*, and an installed copy of Streamlined keeps completely separate data — so the installed app never knew about the link. You can now scan from **inside the app** (Link device → Scan QR code), on iPhone as well as Android, and the browser now tells you plainly when a link was made in a browser tab rather than in your installed app.
@@ -50,13 +64,13 @@ jobs:
 
             ### Stronger encryption in the previous release
             - **Your files are now protected by a fresh key every session.** Previously the 6-character pairing code *was* the encryption key — so anyone who ever learned your code could, in principle, read traffic they had recorded earlier. Devices now perform a key exchange when they connect, and the resulting key never leaves the two devices. Recorded traffic from an earlier session can no longer be unlocked, even by someone who later learns your code.
-            - **A verification number.** Each connected device shows six digits (e.g. 🔒 324940). If the same number appears on both devices, the connection is genuinely direct. Different numbers would mean something is relaying it.
+            - **A verification number.** Each connected device shows six digits on the Devices screen (e.g. Code 324940). If the same number appears on both devices, the connection is genuinely direct. Different numbers would mean something is relaying it.
             - Devices still running an older version keep working normally — they simply don't show the verification number.
 
             ### Fixed previously
             - **"That file's stored copy is no longer available" after receiving several files at once.** When a batch arrived, saving one file's copy could wipe out another's before it had finished being recorded — so rows offered a View/Download that couldn't work, and most rows lost their buttons entirely.
 
-            ### New in this release
+            ### Added earlier
             - **Download all** — one button saves every file in the list.
             - **Choose where files are saved (desktop)** — Settings → *Save files to* lets you pick any folder on your PC; received files are written straight there. Nothing is ever overwritten — a duplicate becomes "name (2).jpg".
 
