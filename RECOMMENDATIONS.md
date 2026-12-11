@@ -31,11 +31,10 @@ Status: ✅ done · 🟡 partly done · ⬜ open
    used `Math.random()` before; fixed after 1.4.3). The signalling Worker rate-limits each client
    IP at its entry point (30 room requests/min across all rooms, `/turn` on its own 30/min budget),
    so code guessing can't fan out across rooms.
+   *Done (1.5.1):* each device has a lasting identity key that signs its session key; the pair's
+   six digits come from both identities, must be confirmed once before anything transfers, and
+   are pinned after that. An identity change blocks the device until it is confirmed again.
    *Still open:*
-   - The code is 6 characters from a 32-symbol alphabet (~30 bits). An attacker who sits in the
-     middle can brute-force it offline, so the **verification string is what actually stops a
-     MITM**. Consider prompting users to compare it the first time a device pairs, rather than
-     only showing it.
    - Rooms never expire, and a rate limit only slows guessing: a distributed attacker with many
      IPs still gets through eventually. Expiring idle rooms (and their stored push subscriptions)
      would shrink the target.

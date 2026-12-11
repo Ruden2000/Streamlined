@@ -118,8 +118,24 @@ const peerRoute = new Map();
    used by the BroadcastChannel backend.) */
 function selfDevice() {
   const d = { id: state.device.id, name: state.device.name, type: state.device.type };
-  if (state.network && state.network.pub) d.pk = state.network.pub;   // session-key handshake
+  if (state.network && state.network.pub) {   // session-key handshake, signed by the device identity
+    d.pk = state.network.pub; d.ik = state.identity.pub; d.sig = state.network.sig;
+  }
   return d;
+}
+
+/* One identity per install, kept in IndexedDB; the private half can't be read back out. */
+async function loadIdentity() {
+  try {
+    const saved = await Store.getMeta("identity");
+    if (saved && saved.privateKey && saved.pub) return saved;
+    const fresh = await Crypto.newIdentity();
+    await Store.putMeta("identity", fresh);
+    return fresh;
+  } catch {
+    // shortcut: no IndexedDB (some private modes) means a new identity each launch, so peers must re-confirm
+    return Crypto.newIdentity();
+  }
 }
 
 function onPeerOpen(peerId) {
@@ -151,9 +167,12 @@ async function startNetwork(code) {
   // pairing code leaks. The private half never leaves this device.
   const keys = await Crypto.newSessionKeys();
   const pub = await Crypto.exportPublic(keys);
+  // The device's lasting identity vouches for this session's key.
+  state.identity = state.identity || await loadIdentity();
+  const sig = await Crypto.signSession(state.identity, code, state.device.id, pub);
   if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; } // clean up any prior network
   Transport.stop();
-  state.network = { code, id, key, keys, pub };
+  state.network = { code, id, key, keys, pub, sig };
   await Transport.start(id);        // fetches ICE servers, then connects; peers greeted on link open
   await loadHistory();
   state.devices.clear();   // drop any previous network's roster from the UI
@@ -245,45 +264,73 @@ function leaveNetwork() {
 
 function registerDevice(d) {
   if (!d || d.id === state.device.id) return;
-  // A peer writes its own profile; only a known type may reach the device list.
-  d = { ...d, type: Object.hasOwn(DEVICE_ICONS, d.type) ? d.type : "desktop" };
+  // A peer writes its own profile, so take only the fields a profile has: a spread
+  // let it set our local flags (verified, me, pinnedIk...) on itself.
+  d = { id: d.id, name: d.name, type: Object.hasOwn(DEVICE_ICONS, d.type) ? d.type : "desktop", pk: d.pk, ik: d.ik, sig: d.sig };
   const known = state.devices.has(d.id);
   if (!known && countActive() >= MAX_DEVICES) { return; } // network full — ignore
   const prev = state.devices.get(d.id) || {};
   const wasOnline = !!prev.online;
-  state.devices.set(d.id, { ...prev, ...d, lastSeen: Date.now(), online: true, banned: prev.banned || false });
-  // First sight of this peer's public key (or a new one after they restarted)
-  // establishes the key this pair will actually encrypt with.
-  if (d.pk && prev.pk !== d.pk) establishSession(d.id, d.pk);
+  const next = { ...prev, ...d, lastSeen: Date.now(), online: true, banned: prev.banned || false };
+  // A new session key (peer restarted) voids the old pair key until it checks out.
+  if (d.pk !== prev.pk) Object.assign(next, { sessionKey: null, verified: false, digits: null, digitsFor: null, identityChanged: false });
+  state.devices.set(d.id, next);
+  if (d.pk && prev.pk !== d.pk) establishSession(d.id, d);
   if (!known || prev.name !== d.name || prev.type !== d.type) saveRoster();
-  if (!known || !wasOnline) { renderDevices(); renderTargets(); flushOutbox(); }
+  if (!known || !wasOnline || d.pk !== prev.pk) { renderDevices(); renderTargets(); flushOutbox(); }
 }
 function countActive() { return state.devices.size; }
 
-/* Work out the key this pair will use, plus the digits both people can compare
-   to confirm nothing is sitting in between. */
-async function establishSession(peerId, peerPub) {
+/* Work out the key this pair will use, once the peer's identity has signed it.
+   A pair is usable only after a person confirmed its digits once (pinnedIk). */
+async function establishSession(peerId, peer) {
   if (!state.network || !state.network.keys) return;
+  const { code } = state.network;
   try {
-    const priv = state.network.keys.privateKey;
-    const me = state.device.id;
-    const [sessionKey, sas] = await Promise.all([
-      Crypto.deriveSessionKey(priv, peerPub, state.network.code, me, peerId),
-      Crypto.verificationCode(priv, peerPub, state.network.code, me, peerId)
+    // Unsigned (pre-1.5.1 peer) or forged: no key at all, so nothing transfers.
+    if (!peer.ik || !await Crypto.verifySession(peer.ik, peer.sig, code, peerId, peer.pk)) {
+      console.warn("session key from " + peerId + " is not signed by its identity");
+      return;
+    }
+    const [sessionKey, digits] = await Promise.all([
+      Crypto.deriveSessionKey(state.network.keys.privateKey, peer.pk, code, state.device.id, peerId),
+      Crypto.pairDigits(state.identity.pub, peer.ik, code)
     ]);
     const d = state.devices.get(peerId);
-    if (!d) return;
+    if (!d || d.pk !== peer.pk) return;   // superseded while we worked
     d.sessionKey = sessionKey;
-    d.sas = sas;
-    renderDevices();
+    d.digits = digits;
+    d.digitsFor = peer.ik;   // the identity those digits vouch for; d.ik follows every ping
+    d.verified = !!d.pinnedIk && d.pinnedIk === peer.ik;
+    d.identityChanged = !!d.pinnedIk && d.pinnedIk !== peer.ik;
+    if (d.identityChanged) toast("danger", "Device identity changed",
+      d.name + " is presenting a different identity. Nothing transfers until you compare the code on both devices again.");
+    renderDevices(); renderTargets();
+    if (d.verified) flushOutbox();
   } catch (e) { console.warn("session key exchange failed", e); }
 }
 
-/* Peers running an older build never send a public key; those fall back to the
-   shared code-derived key so transfers still work across versions. */
 function keyForPeer(peerId) {
   const d = state.devices.get(peerId);
-  return (d && d.sessionKey) || (state.network && state.network.key) || null;
+  return d && d.verified ? d.sessionKey : null;
+}
+
+function canSendTo(d) { return !d.me && !d.banned && d.online && d.verified; }
+
+/* The person compared the six digits on both screens. */
+function confirmPair(peerId, match) {
+  const d = state.devices.get(peerId);
+  if (!d || !d.digitsFor) return;
+  if (match) {
+    Object.assign(d, { pinnedIk: d.digitsFor, verified: !!d.sessionKey, identityChanged: false });
+    saveRoster(); renderDevices(); renderTargets(); flushOutbox();
+    toast("good", "Device confirmed", d.name + " can send and receive now.");
+    return;
+  }
+  state.devices.delete(peerId);
+  saveRoster(); renderDevices(); renderTargets();
+  toast("danger", "Codes didn't match", "Something may be relaying the connection to " + d.name +
+    ", so it was unlinked. Link again only from a code or QR you made yourself.");
 }
 
 /* ---- persistent roster: paired devices stay linked (listed) across
@@ -292,7 +339,7 @@ function rosterKey(netId) { return "sl:roster:" + netId; }
 function saveRoster() {
   if (!state.network) return;
   const list = [...state.devices.values()].filter((d) => !d.me)
-    .map((d) => ({ id: d.id, name: d.name, type: d.type }));
+    .map((d) => ({ id: d.id, name: d.name, type: d.type, pinnedIk: d.pinnedIk }));
   try { localStorage.setItem(rosterKey(state.network.id), JSON.stringify(list)); } catch { /* ignore */ }
 }
 function loadRoster() {
@@ -398,8 +445,7 @@ function flushOutbox() {
   if (!state.outbox.length) return;
   // Only drain once somebody can actually receive, otherwise sendOneFile just
   // re-queues each item and we churn (and spam toasts).
-  const online = [...state.devices.values()].some((d) => !d.me && !d.banned && d.online);
-  if (!online) return;
+  if (![...state.devices.values()].some(canSendTo)) return;
   const items = state.outbox.splice(0);
   renderTransfers();
   toast("good", "Device online", "Sending " + items.length + " queued file" + (items.length > 1 ? "s" : "") + "…");
@@ -419,8 +465,8 @@ async function sendOneFile(file, targetId, opts) {
   // Only ONLINE devices can receive. Sending to an offline peer produced an
   // offer nobody answered and a record wedged at "sending" forever.
   const targets = targetId === "*"
-    ? [...state.devices.values()].filter((d) => !d.me && !d.banned && d.online).map((d) => d.id)
-    : [targetId].filter((id) => { const d = state.devices.get(id); return d && d.online && !d.banned; });
+    ? [...state.devices.values()].filter(canSendTo).map((d) => d.id)
+    : [targetId].filter((id) => { const d = state.devices.get(id); return d && canSendTo(d); });
   const alreadyAnnounced = !!(opts && opts.notified);
   const announce = (toIds) => Transport.notifyAll({
     type: "notify", name: file.name, size: file.size,
@@ -537,7 +583,7 @@ function onDecline(msg) {
   const rec = state.transfers.get(msg.tid);
   if (!rec) return;
   // A reason means the receiver gave up mid-transfer: keep it retryable.
-  if (msg.reason && rec.status === "sending") { failTransfer(msg.tid, String(msg.reason)); return; }
+  if (msg.reason && (rec.status === "sending" || rec.status === "awaiting")) { failTransfer(msg.tid, String(msg.reason)); return; }
   rec.status = "declined"; renderTransfers();
   toast("warn", "Declined", '"' + rec.name + '" was declined by ' + rec.peer + ".");
   setTimeout(() => { state.transfers.delete(msg.tid); renderTransfers(); }, 2500);
@@ -618,6 +664,11 @@ function setTrusted(id, on) {
 
 async function onOffer(msg) {
   if (state.device.banned) return;
+  const from = state.devices.get(msg._from);
+  if (!from || !from.verified) {
+    Transport.send({ type: "decline", _to: msg._from, tid: msg.tid, reason: "The receiving device hasn't confirmed this device's code yet" });
+    return;
+  }
   const meta = { tid: msg.tid, fid: msg.fid || null, name: msg.name, size: msg.size, mime: msg.mime, from: msg._from };
   // Global auto-accept, or this one device marked as trusted.
   if (state.settings.autoAccept || isTrusted(msg._from)) { acceptOffer(meta); return; }
@@ -1157,19 +1208,33 @@ function renderDevices() {
   for (const d of sortedDevices()) {
     const off = !d.me && !d.online;
     const row = el("div", "device" + (d.me ? " me" : "") + (d.banned ? " banned" : "") + (off ? " offline" : "") + (!d.me && isTrusted(d.id) ? " trusted" : ""));
-    const status = d.banned ? "Quarantined" : d.me ? "This device" : d.online ? "Online" : "Offline, still linked";
+    // Online but not yet confirmed: nothing transfers until the digits are compared.
+    const confirming = !d.me && d.online && !d.verified && !!d.digits;
+    const status = d.banned ? "Quarantined" : d.me ? "This device"
+      : d.online && d.identityChanged ? "Identity changed"
+      : confirming ? "Compare code"
+      : d.online && !d.verified ? "Needs update"
+      : d.online ? "Online" : "Offline, still linked";
     const route = !d.me && d.online && peerRoute.get(d.id) ? '<span title="' + ROUTE_TITLE[peerRoute.get(d.id)] + '">' + ROUTE_LABEL[peerRoute.get(d.id)] + '</span>' : "";
-    // Same six digits on both devices means the connection really is direct.
-    const sas = !d.me && d.online && d.sas
-      ? '<span class="sas" title="Both devices should show these digits. If they differ, something is relaying your connection."><small>Code</small>' + escapeHtml(d.sas) + '</span>'
+    // Same six digits on both devices means nothing is sitting in between.
+    const sas = !d.me && d.online && d.digits
+      ? '<span class="sas" title="Both devices show these digits for this pair. If they differ, something is relaying your connection."><small>Code</small>' + escapeHtml(d.digits) + '</span>'
       : "";
     row.innerHTML =
       '<div class="dv-ic">' + (DEVICE_ICONS[d.type] || DEVICE_ICONS.desktop) + '</div>' +
       '<div class="dv-meta"><div class="dv-name">' + escapeHtml(d.name) + '</div>' +
       '<div class="dv-sub"><span>' + status + '</span><span>' + escapeHtml(d.type.charAt(0).toUpperCase() + d.type.slice(1)) + '</span>' +
       (!d.me && isTrusted(d.id) ? '<span>Trusted</span>' : "") + route + sas + '</div></div>';
+    if (confirming) {
+      const yes = el("button", "btn sm", "They match");
+      yes.title = "The same " + d.digits + " shows on " + d.name;
+      yes.onclick = () => confirmPair(d.id, true);
+      const no = el("button", "btn ghost sm", "They don't match");
+      no.onclick = () => confirmPair(d.id, false);
+      row.append(yes, no);
+    }
     // Trusting one device is safer than switching auto-accept on for everyone.
-    if (!d.me && !d.banned) {
+    else if (!d.me && !d.banned) {
       const on = isTrusted(d.id);
       const t = el("button", "btn ghost sm", on ? "Trusted" : "Trust");
       t.title = on ? "Stop auto-accepting files from " + d.name : "Auto-accept files from " + d.name + " without a prompt";
@@ -1202,13 +1267,22 @@ function renderDevices() {
 let sendTarget = "";
 function renderTargets() {
   const box = $("#targetPicker"); box.innerHTML = "";
-  const others = [...state.devices.values()].filter((d) => !d.me && !d.banned && d.online);
+  const others = [...state.devices.values()].filter(canSendTo);
   const opts = others.map((d) => ({ id: d.id, name: d.name }));
   if (others.length > 1) opts.unshift({ id: "*", name: "All devices" });
   if (!opts.length) {
     sendTarget = "";
     const anyLinked = [...state.devices.values()].some((d) => !d.me);
-    box.appendChild(el("span", "pick-none", anyLinked ? "No devices online. Files you send now wait for one." : "No devices linked yet."));
+    const unconfirmed = [...state.devices.values()].some((d) => !d.me && d.online && !d.verified);
+    box.appendChild(el("span", "pick-none",
+      unconfirmed ? "Compare the code on each device before sending. Files you send now wait."
+      : anyLinked ? "No devices online. Files you send now wait for one." : "No devices linked yet."));
+    if (unconfirmed) {
+      const go = el("button", "btn ghost sm", "Compare codes");
+      go.type = "button";
+      go.onclick = () => $('.tab[data-tab="devices"]').click();
+      box.appendChild(go);
+    }
     return;
   }
   // keep a choice that still exists; otherwise fall back to the first stop

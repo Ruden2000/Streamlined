@@ -45,10 +45,13 @@ export const Crypto = {
      HKDF(ECDH shared secret, salt = the pairing code). That means:
        • recorded traffic can't be decrypted later even if the code leaks
          (forward secrecy — the private keys never leave memory), and
-       • anyone relaying the handshake without knowing the code derives a
-         different key, so a malicious signalling server can't sit in the
-         middle.
-     The code still binds the exchange; it is no longer the key itself.
+       • someone relaying the handshake without the code derives a
+         different key.
+     The code alone does NOT stop a relay that knows it (the code travels in
+     join links and QR codes). That is what the identity keys below are for:
+     each session key is signed by the device's long-lived identity, and a
+     person confirms the pair's six digits once, after which the identity is
+     pinned.
      ================================================================== */
   async newSessionKeys() {
     return crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
@@ -70,17 +73,32 @@ export const Crypto = {
       { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(salt), info },
       hkdfKey, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
   },
-  /* Six digits both devices can display, so a person can confirm they really
-     are talking to each other rather than to something in between. */
-  async verificationCode(privateKey, peerPublicB64, code, idA, idB) {
-    const peerPub = await crypto.subtle.importKey(
-      "raw", b64ToBytes(peerPublicB64), { name: "ECDH", namedCurve: "P-256" }, false, []);
-    const shared = await crypto.subtle.deriveBits({ name: "ECDH", public: peerPub }, privateKey, 256);
-    const enc = new TextEncoder();
+  /* ---- device identity: one ECDSA keypair for the life of the install ---- */
+  async newIdentity() {
+    // Private half non-extractable: it can sign, but can't be read out of the store.
+    const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+    const pub = bytesToB64(new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey)));
+    return { privateKey: kp.privateKey, pub };
+  },
+  /* What a signature covers: the session key, for this network, from this device. */
+  _helloBytes(code, deviceId, sessionPub) {
+    return new TextEncoder().encode("streamlined-hello-v1|" + code + "|" + deviceId + "|" + sessionPub);
+  },
+  async signSession(identity, code, deviceId, sessionPub) {
+    const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, identity.privateKey, this._helloBytes(code, deviceId, sessionPub));
+    return bytesToB64(new Uint8Array(sig));
+  },
+  async verifySession(identityPub, sig, code, deviceId, sessionPub) {
+    try {
+      const key = await crypto.subtle.importKey("raw", b64ToBytes(identityPub), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+      return await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64ToBytes(sig), this._helloBytes(code, deviceId, sessionPub));
+    } catch { return false; }   // malformed key or signature is just a failed check
+  },
+  /* Six digits both devices show for a pair. Built from the two identities, so
+     they stay the same every session and only need comparing once. */
+  async pairDigits(identityA, identityB, code) {
     const tag = new Uint8Array(await crypto.subtle.digest(
-      "SHA-256",
-      new Uint8Array([...new Uint8Array(shared), ...enc.encode("sas|" + code + "|" + [idA, idB].sort().join("|"))])
-    ));
+      "SHA-256", new TextEncoder().encode("streamlined-pair-v1|" + code + "|" + [identityA, identityB].sort().join("|"))));
     const n = ((tag[0] << 16) | (tag[1] << 8) | tag[2]) % 1000000;
     return String(n).padStart(6, "0");
   },

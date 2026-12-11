@@ -32,11 +32,13 @@ publishing) · [`docs/BACKGROUND.md`](docs/BACKGROUND.md) (tray helper and notif
 - **Pairing:** one device creates a code (or QR); the others enter or scan it. The code is hashed
   into a room id, so the signalling server never sees the code itself.
 - **Keys:** each session generates an ephemeral P-256 keypair; peers swap public halves and derive
-  the session key with HKDF(ECDH secret, salt = pairing code). The code binds the exchange so a
-  malicious signalling server can't MITM it, and private halves never leave memory, so recorded
-  traffic stays unreadable even if the code later leaks (forward secrecy). A six-digit
-  verification string is shown per device. Peers without a public key fall back to the legacy
-  code-derived key so older builds still interoperate.
+  the session key with HKDF(ECDH secret, salt = pairing code). Private halves never leave memory,
+  so recorded traffic stays unreadable even if the code later leaks (forward secrecy). The code
+  alone does not stop a relay that knows it, so each device also has a lasting ECDSA identity key
+  (non-extractable, in IndexedDB) that signs its session key. The first time two devices link,
+  both show six digits derived from the two identities; nothing transfers until the user taps
+  They match, and the identity is then pinned. A later identity change blocks the device and
+  asks again. Peers without an identity key (1.5.0 and older) can't transfer until they update.
 - **Transfer:** AES-256-GCM per chunk with a fresh IV, binary wire format, backpressure via
   `bufferedAmount`, resumable and retryable, and large receives fold into disk-backed blobs
   (IndexedDB) rather than memory. The desktop app can write straight to a chosen folder.
@@ -147,7 +149,8 @@ pass on `main`, then tag `vX.Y.Z`. Don't overlap releases.
 
 | Capability | Status |
 |---|---|
-| ECDH-derived session keys, forward secrecy, verification code | ✅ real (1.4.0) |
+| ECDH-derived session keys, forward secrecy | ✅ real (1.4.0) |
+| Identity keys, one-time code confirmation, pinning | ✅ real (1.5.1) |
 | AES-256-GCM, per-chunk fresh IV | ✅ real |
 | WebRTC P2P transport, backpressure, resume/retry | ✅ real |
 | Cloudflare signalling Worker + TURN credentials | ✅ deployed |
