@@ -306,8 +306,17 @@ async function establishSession(peerId, peer) {
     if (d.identityChanged) toast("danger", "Device identity changed",
       d.name + " is presenting a different identity. Nothing transfers until you compare the code on both devices again.");
     renderDevices(); renderTargets();
-    if (d.verified) flushOutbox();
+    if (d.verified) onConfirmed(d);
   } catch (e) { console.warn("session key exchange failed", e); }
+}
+
+/* A device just became usable: drain the queue and swap clipboards. */
+function onConfirmed(d) {
+  flushOutbox();
+  if (state.clip.text) sendClip([d.id]);
+  const held = d.pendingClip;
+  d.pendingClip = null;
+  if (held) onClip(held);
 }
 
 function keyForPeer(peerId) {
@@ -323,7 +332,8 @@ function confirmPair(peerId, match) {
   if (!d || !d.digitsFor) return;
   if (match) {
     Object.assign(d, { pinnedIk: d.digitsFor, verified: !!d.sessionKey, identityChanged: false });
-    saveRoster(); renderDevices(); renderTargets(); flushOutbox();
+    saveRoster(); renderDevices(); renderTargets();
+    if (d.verified) onConfirmed(d);
     toast("good", "Device confirmed", d.name + " can send and receive now.");
     return;
   }
@@ -361,8 +371,6 @@ async function handleMessage(msg) {
       registerDevice(msg.device);
       // respond so the newcomer learns about us
       Transport.send({ type: "welcome", _to: msg.device.id, device: selfDevice() });
-      // bring the newcomer up to date on the synced clipboard
-      if (state.clip.text) Transport.send({ type: "clip", _to: msg.device.id, text: state.clip.text, ts: state.clip.ts, fromName: state.clip.fromName });
       break;
     case "welcome":
     case "ping":
@@ -1582,10 +1590,11 @@ function emptyState(icon, title, sub) {
 /* ====================================================================
    SYNCED CLIPBOARD
    --------------------------------------------------------------------
-   A "clip" broadcast carries the shared text to every linked device over
-   the direct peer connection (DataChannels are DTLS-encrypted; nothing
-   goes through the server). Last-writer-wins by timestamp; late joiners
-   receive the current clip in response to their "hello".
+   Each confirmed device gets its own copy of the shared text, encrypted
+   with that pair's session key: the Worker relays messages whenever the
+   direct connection is down, and unconfirmed devices get nothing.
+   Last-writer-wins by timestamp; a device gets the current clip as soon as
+   it is confirmed.
    ==================================================================== */
 let _clipTimer = null;
 function setClipLocal(text) {
@@ -1593,10 +1602,25 @@ function setClipLocal(text) {
   renderClipView(false);
   clearTimeout(_clipTimer);
   _clipTimer = setTimeout(() => {
-    if (state.network) Transport.send({ type: "clip", text: state.clip.text, ts: state.clip.ts, fromName: state.clip.fromName });
+    if (state.network) sendClip([...state.devices.values()].filter(canSendTo).map((d) => d.id));
   }, 350);  // debounce: one broadcast per pause in typing, not per keystroke
 }
-function onClip(msg) {
+async function sendClip(ids) {
+  const body = new TextEncoder().encode(JSON.stringify({ text: state.clip.text, ts: state.clip.ts, fromName: state.clip.fromName }));
+  for (const id of ids) {
+    const key = keyForPeer(id);
+    if (!key) continue;
+    const { iv, ct } = await Crypto.encrypt(key, body);
+    Transport.send({ type: "clip", _to: id, iv, ct });
+  }
+}
+async function onClip(msg) {
+  const d = state.devices.get(msg._from);
+  if (!d || typeof msg.ct !== "string") return;   // plaintext clips (1.5.0) are ignored
+  const key = keyForPeer(msg._from);
+  if (!key) { d.pendingClip = msg; return; }       // opened once this device is confirmed
+  try { msg = JSON.parse(new TextDecoder().decode(await Crypto.decrypt(key, msg.iv, msg.ct))); }
+  catch { return; }
   if (typeof msg.text !== "string") return;
   if (msg.ts && state.clip.ts && msg.ts <= state.clip.ts) return;   // stale update
   state.clip = { text: msg.text, ts: msg.ts || Date.now(), fromName: msg.fromName || "" };
