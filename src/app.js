@@ -1,12 +1,9 @@
 /* ====================================================================
    app.js — networking, transfer, history, rendering, and UI wiring.
-   --------------------------------------------------------------------
-   NOTE: the `Transport` object below still uses BroadcastChannel (links
-   tabs of one browser). Phase 1 replaces it with a WebRTC DataChannel +
-   signaling transport; the message protocol (hello/offer/chunk/complete)
-   is designed to stay the same so the rest of this file is unaffected.
+   Messages travel over transport.js (WebRTC DataChannels, the signalling
+   Worker as relay, BroadcastChannel between tabs of one browser).
    ==================================================================== */
-import { $, $$, el, fmtBytes, fmtTime, fmtDuration, uid, escapeHtml, linkify, isGenericName, numberedName, bytesToB64, b64ToBytes, blobToB64 } from "./util.js";
+import { $, $$, el, fmtBytes, fmtTime, fmtDuration, uid, escapeHtml, linkify, isGenericName, numberedName, bytesToB64, b64ToBytes } from "./util.js";
 import { state, MAX_DEVICES, CHUNK } from "./state.js";
 import { QR } from "./qr.js";
 import { Crypto } from "./crypto.js";
@@ -338,7 +335,6 @@ async function handleMessage(msg) {
     case "chunk":       await onChunk(msg); break;
     case "complete":    await onComplete(msg); break;
     case "received":    if (state.transfers.get(msg.tid)?.to === msg._from) markDelivered(msg.tid); break;
-    case "progress":    onRemoteProgress(msg); break;
   }
 }
 
@@ -838,7 +834,6 @@ async function onComplete(msg) {
   chime();
   toast("good", "File received", msg.name);
 }
-function onRemoteProgress() { /* reserved */ }
 
 /* ====================================================================
    HISTORY + INCIDENTS

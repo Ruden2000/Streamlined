@@ -5,6 +5,11 @@
      and never touch this worker. */
 const CACHE = "streamlined-v2";
 const META = "sl-meta";
+// Vite names builds "assets/<name>-<8-char hash>.<ext>"; the stem is the path without the hash.
+const assetStem = (u) => {
+  const p = new URL(u).pathname;
+  return p.includes("/assets/") ? p.replace(/-[\w-]{8}(\.\w+)$/, "$1") : null;
+};
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) =>
@@ -63,7 +68,13 @@ self.addEventListener("fetch", (e) => {
       .then((res) => {
         if (res && res.ok && res.type === "basic") {
           const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+          caches.open(CACHE).then(async (c) => {
+            await c.put(req, copy);
+            // CACHE never changes name, so each release's hashed assets would pile
+            // up forever: a new build of a file evicts its older builds.
+            const s = assetStem(req.url);
+            if (s) for (const k of await c.keys()) if (k.url !== req.url && assetStem(k.url) === s) await c.delete(k);
+          }).catch(() => {});
         }
         return res;
       })

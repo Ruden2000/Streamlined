@@ -40,7 +40,8 @@ export const Scanner = {
         for (const term of this.blocklist) if (text.includes(term)) { reasons.push('File content matched blocked term "' + term + '"'); category = "keyword"; }
       } catch { /* ignore unreadable */ }
     }
-    if ((file.type || "").startsWith("image/")) {
+    // Empty until a licensed hash list is wired in; don't hash every image for nothing.
+    if (this.knownIllegalHashes.size && (file.type || "").startsWith("image/")) {
       const h = await this.perceptualHashStub(file);
       if (this.knownIllegalHashes.has(h)) { reasons.push("Image matched a known illegal-content hash"); category = "csam-hash"; }
     }

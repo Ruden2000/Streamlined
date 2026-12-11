@@ -195,18 +195,19 @@ async fn run_update(app: AppHandle) -> Result<bool, String> {
 #[tauri::command]
 fn open_external(url: String) -> Result<(), String> {
     // This can be reached with a link pasted on ANOTHER device via the synced
-    // clipboard, so only ever hand plain http(s) URLs to the shell — never a
-    // string that could carry shell metacharacters into `cmd /C`.
+    // clipboard, so only ever hand plain http(s) URLs to Windows.
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err("only http(s) links can be opened".into());
     }
-    if url.chars().any(|c| matches!(c, '"' | '^' | '&' | '|' | '<' | '>' | '\n' | '\r')) {
+    // Without a shell only quoting can break the argument; `&` must pass for query strings.
+    if url.chars().any(|c| c.is_whitespace() || c == '"') {
         return Err("link contains unsupported characters".into());
     }
     #[cfg(target_os = "windows")]
     {
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", &url])
+        // No shell in between: `cmd /C start` expanded %VARS% inside the link.
+        std::process::Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", &url])
             .spawn()
             .map_err(|e| e.to_string())?;
         return Ok(());
