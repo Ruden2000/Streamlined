@@ -2287,7 +2287,14 @@ function init() {
       history.replaceState({}, "", location.pathname);   // don't re-join on refresh
     }
   } catch { /* ignore */ }
-  if (joinParam && /^[A-Z0-9]{6}$/.test(joinParam)) {
+  let lastCode = null;
+  try { lastCode = localStorage.getItem("sl:lastCode"); } catch { /* ignore */ }
+  // A link from someone else must not silently move an already-linked device
+  // onto their network, where their devices can pose as yours.
+  const validJoin = !!joinParam && /^[A-Z0-9]{6}$/.test(joinParam);
+  const switchOk = validJoin && (!lastCode || lastCode === joinParam ||
+    window.confirm("This link joins a different network. Leave your current network and join " + joinParam + "?\n\nOnly continue if the link came from one of your own devices."));
+  if (switchOk) {
     startNetwork(joinParam).then((ok) => {
       if (!ok) return;
       toast("good", "Linked", "Joined network " + joinParam + ".");
@@ -2298,9 +2305,7 @@ function init() {
 
   const rejoinLast = () => {
     if (state.network) return;
-    let last = null;
-    try { last = localStorage.getItem("sl:lastCode"); } catch { /* ignore */ }
-    if (last) startNetwork(last);
+    if (lastCode) startNetwork(lastCode);
     else retireIfHiddenBoot();     // nothing to rejoin: don't keep a hidden webview alive
   };
   if (detectShell() === "tauri") {
