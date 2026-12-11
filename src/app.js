@@ -337,6 +337,7 @@ async function handleMessage(msg) {
     case "decline":     onDecline(msg); break;
     case "chunk":       await onChunk(msg); break;
     case "complete":    await onComplete(msg); break;
+    case "received":    if (state.transfers.get(msg.tid)?.to === msg._from) markDelivered(msg.tid); break;
     case "progress":    onRemoteProgress(msg); break;
   }
 }
@@ -521,8 +522,8 @@ function rateText(t) {
 function failTransfer(tid, reason) {
   const rec = state.transfers.get(tid);
   if (!rec || rec.status === "done" || rec.status === "blocked") return;
-  clearTimeout(rec._offerTimer);
-  rec.status = "failed";
+  clearTimeout(rec._offerTimer); clearTimeout(rec._ackTimer);
+  rec.status = "failed"; rec.confirming = false;
   rec.error = reason || "Transfer failed";
   renderTransfers();
 }
@@ -583,17 +584,30 @@ async function streamFile(rec) {
       if ((++yielded % YIELD_EVERY) === 0) await new Promise((r) => setTimeout(r, 0));
     }
     Transport.send({ type: "complete", _to: rec.to, tid: rec.id, name: rec.name, size: rec.size, mime: rec.type });
-    // Leaves the live board at once; its history row flips in as "Delivered", keeping the route.
-    rec.status = "done"; rec.progress = 100; rec._buffer = null;
-    state.transfers.delete(rec.id); renderTransfers();
-    addHistory({ name: rec.name, size: rec.size, type: rec.type, dir: "sent", peer: rec.peer, status: "sent", scan: rec.scan, route: peerRoute.get(rec.to) });
-    chime();
+    // Not "Delivered" until the receiver has rebuilt and scanned it: a block or a
+    // bad reassembly comes back as a decline. 1.5.0 receivers never answer, so
+    // silence eventually counts as delivered.
+    rec.confirming = true; renderTransfers();
+    rec._ackTimer = setTimeout(() => markDelivered(rec.id), RECEIPT_WAIT_MS);
   } catch (e) {
     // keep _buffer so the row's Retry button can resend without re-picking
     console.warn("send failed", e);
     failTransfer(rec.id, e && e.message ? e.message : "Transfer failed");
     toast("danger", "Transfer failed", rec.name);
   }
+}
+
+const RECEIPT_WAIT_MS = 60_000;
+
+function markDelivered(tid) {
+  const rec = state.transfers.get(tid);
+  if (!rec || rec.dir !== "sent" || rec.status !== "sending" || !rec.confirming) return;
+  clearTimeout(rec._ackTimer);
+  // Leaves the live board at once; its history row flips in as "Delivered", keeping the route.
+  rec.status = "done"; rec.progress = 100; rec._buffer = null;
+  state.transfers.delete(rec.id); renderTransfers();
+  addHistory({ name: rec.name, size: rec.size, type: rec.type, dir: "sent", peer: rec.peer, status: "sent", scan: rec.scan, route: peerRoute.get(rec.to) });
+  chime();
 }
 
 /* ====================================================================
@@ -796,11 +810,13 @@ async function onComplete(msg) {
     finishDownloadBox(msg.tid, "blocked");
     logIncident(fileForScan, verdict, msg._from);
     markBanned(msg._from);
+    tellSenderFailed(msg.tid, "Blocked by the receiving device's scanner");
     state.incoming.delete(msg.tid);
     setTimeout(() => { state.transfers.delete(msg.tid); renderTransfers(); }, 3500);
     return;
   }
 
+  Transport.send({ type: "received", _to: msg._from, tid: msg.tid });
   // Leaves the live board at once; its history row flips in as "Arrived", keeping the route.
   rec.status = "done"; rec.progress = 100;
   state.transfers.delete(msg.tid); renderTransfers();
@@ -1298,6 +1314,7 @@ function renderTransfers() {
       : t.status === "declined" ? "Declined"
       : bad ? "Failed"
       : t.status === "awaiting" ? "Waiting"
+      : t.confirming ? "Confirming"
       : t.dir === "sent" ? "Sending" : "Receiving";
     const sub = bad ? escapeHtml(t.error || "The transfer stopped.")
       : t.status === "awaiting" ? "Waiting for " + escapeHtml(t.peer) + " to accept · " + fmtBytes(t.size)
