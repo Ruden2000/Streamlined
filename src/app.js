@@ -22,6 +22,7 @@ function loadLocal() {
   try {
     const d = JSON.parse(localStorage.getItem("sl:device") || "null");
     state.device = d || { id: uid(), name: defaultDeviceName(), type: detectType() };
+    delete state.device.banned;   // quarantine lasts one session; older builds saved it for good
     localStorage.setItem("sl:device", JSON.stringify(state.device));
     const s = JSON.parse(localStorage.getItem("sl:settings") || "null");
     if (s) Object.assign(state.settings, s);
@@ -294,7 +295,7 @@ function rosterKey(netId) { return "sl:roster:" + netId; }
 function saveRoster() {
   if (!state.network) return;
   const list = [...state.devices.values()].filter((d) => !d.me)
-    .map((d) => ({ id: d.id, name: d.name, type: d.type, banned: !!d.banned }));
+    .map((d) => ({ id: d.id, name: d.name, type: d.type }));
   try { localStorage.setItem(rosterKey(state.network.id), JSON.stringify(list)); } catch { /* ignore */ }
 }
 function loadRoster() {
@@ -302,7 +303,7 @@ function loadRoster() {
   try {
     const list = JSON.parse(localStorage.getItem(rosterKey(state.network.id)) || "[]");
     for (const d of list) {
-      if (d && d.id && !state.devices.has(d.id)) state.devices.set(d.id, { ...d, online: false, lastSeen: 0 });
+      if (d && d.id && !state.devices.has(d.id)) state.devices.set(d.id, { ...d, banned: false, online: false, lastSeen: 0 });
     }
   } catch { /* ignore */ }
 }
@@ -316,8 +317,6 @@ async function handleMessage(msg) {
       registerDevice(msg.device);
       // respond so the newcomer learns about us
       Transport.send({ type: "welcome", _to: msg.device.id, device: selfDevice() });
-      // share who we currently know is banned
-      for (const [id, d] of state.devices) if (d.banned) Transport.send({ type: "ban", _to: msg.device.id, deviceId: id });
       // bring the newcomer up to date on the synced clipboard
       if (state.clip.text) Transport.send({ type: "clip", _to: msg.device.id, text: state.clip.text, ts: state.clip.ts, fromName: state.clip.fromName });
       break;
@@ -331,9 +330,6 @@ async function handleMessage(msg) {
       if (dv && !dv.me) { state.devices.delete(msg.device.id); saveRoster(); renderDevices(); renderTargets(); }
       break;
     }
-    case "ban":
-      markBanned(msg.deviceId);
-      break;
     case "notify":      onNotify(msg); break;
     case "clip":        onClip(msg); break;
     case "offer":       await onOffer(msg); break;
@@ -350,7 +346,7 @@ function markBanned(deviceId) {
   if (d) { d.banned = true; saveRoster(); }
   if (deviceId === state.device.id) {
     state.device.banned = true;
-    toast("danger", "Device quarantined", "This device attempted to send blocked content and can no longer transfer on this network.");
+    toast("danger", "Device quarantined", "This device attempted to send blocked content and is blocked from sending until the app restarts.");
   }
   renderDevices(); renderTargets();
 }
@@ -418,8 +414,8 @@ async function sendOneFile(file, targetId, opts) {
   const verdict = await Scanner.scan(file);
   if (!verdict.allowed) {
     logIncident(file, verdict, state.device.id);
-    // Quarantine the offending device (this one) across the network.
-    Transport.send({ type: "ban", deviceId: state.device.id });
+    // Quarantine is local only: a network-wide "ban" message let any room
+    // member silence any other device, with no way to undo it.
     markBanned(state.device.id);
     return;
   }
@@ -799,7 +795,6 @@ async function onComplete(msg) {
     rec.status = "blocked"; rec.scan = "blocked"; renderTransfers();
     finishDownloadBox(msg.tid, "blocked");
     logIncident(fileForScan, verdict, msg._from);
-    Transport.send({ type: "ban", deviceId: msg._from });
     markBanned(msg._from);
     state.incoming.delete(msg.tid);
     setTimeout(() => { state.transfers.delete(msg.tid); renderTransfers(); }, 3500);

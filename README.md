@@ -158,7 +158,7 @@ pass on `main`, then tag `vX.Y.Z`. Don't overlap releases.
 | Android store listing | ⚠️ needs Play Console account and the PWABuilder fingerprint in `assetlinks.json` |
 | Desktop "launch at startup" in the Store (MSIX) copy | ⚠️ not yet supported |
 | **CSAM hash matching** | ⚠️ stub — `knownIllegalHashes` is empty; needs a licensed service (PhotoDNA/Thorn/Cloudflare) and legal authorization |
-| **Network "quarantine" of flagged devices** | ⚠️ advisory only; real enforcement must be server-side |
+| **Quarantine of flagged devices** | ⚠️ local to the device that flagged it, for that session only; real enforcement must be server-side |
 | **Incident reporting** | ⚠️ local log only; mandated NCMEC reporting needs a legal entity and counsel |
 | macOS / native iOS builds | ⏳ not started |
 
