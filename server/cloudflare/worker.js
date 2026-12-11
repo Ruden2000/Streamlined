@@ -17,6 +17,8 @@ const MAX_ROOM = 6;
 // How long a pending notification's file name may sit on the server before it
 // is treated as stale. Kept short so the server retains as little as possible.
 const NOTIFY_TTL_MS = 5 * 60 * 1000;
+// Minimum time between closed-app pushes triggered by one socket.
+const PUSH_GAP_MS = 2000;
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "content-type" };
 function json(obj, extra) { return new Response(JSON.stringify(obj), { headers: { "content-type": "application/json", ...CORS, ...(extra || {}) } }); }
 
@@ -109,7 +111,14 @@ export class SignalingRoom {
       const id = String(m.id || "");
       if (!id) return;
       const role = m.role === "listener" ? "listener" : "peer";
-      if (role === "listener") { ws.serializeAttachment({ id, role }); return; }  // no mesh, no announcements
+      if (role === "listener") {
+        // One tray helper per desktop; uncapped, listeners multiplied every notify fanout.
+        const listeners = this.state.getWebSockets()
+          .map((w) => w.deserializeAttachment() || {})
+          .filter((a) => a.role === "listener" && a.id !== id).length;
+        if (listeners >= MAX_ROOM) { this._send(ws, { type: "full" }); return; }
+        ws.serializeAttachment({ id, role }); return;   // no mesh, no announcements
+      }
       const others = this._ids(id);
       if (!this._byId(id) && others.length >= MAX_ROOM) { this._send(ws, { type: "full" }); return; }
       ws.serializeAttachment({ id, role });
@@ -130,7 +139,13 @@ export class SignalingRoom {
         if (!oa.id || oa.id === att.id) continue;
         this._send(other, m);
       }
-      await this.state.storage.put("lastNotify", { name: m.name, fromName: m.fromName, ts: Date.now() });
+      // Pushes wake closed phones, so a socket spamming notify must not turn into
+      // a push storm. Live fanout above stays unthrottled: a batch of files is
+      // one notify each, and the tray helper should see them all.
+      const now = Date.now();
+      if (now - (att.lastPush || 0) < PUSH_GAP_MS) return;
+      ws.serializeAttachment({ ...att, lastPush: now });
+      await this.state.storage.put("lastNotify", { name: m.name, fromName: m.fromName, ts: now });
       const live = this._ids(att.id);
       await this._pushToSubs(att.id, live);
       await this._pushToFcm(att.id, live, m);

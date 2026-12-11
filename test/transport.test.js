@@ -49,6 +49,14 @@ describe("message envelope (_stamp / _deliver)", () => {
     expect(got).toHaveLength(1);
   });
 
+  it("keeps the de-dupe memory bounded, forgetting the oldest ids first", () => {
+    const t = make(() => {});
+    for (let i = 0; i < 5000; i++) t._deliver({ type: "ping", _from: "other", _mid: "m" + i });
+    expect(t.seen.size).toBeLessThanOrEqual(2000);
+    expect(t.seen.has("m4999")).toBe(true);    // recent ids still de-dupe
+    expect(t.seen.has("m0")).toBe(false);
+  });
+
   it("honors unicast addressing via _to", () => {
     const got = [];
     const t = make((m) => got.push(m));

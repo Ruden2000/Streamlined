@@ -37,7 +37,13 @@ class BaseTransport {
   _stamp(msg) { msg._mid = uid(); msg._from = this.selfId; return msg; }
   _deliver(msg) {
     if (!msg || msg._from === this.selfId) return;
-    if (msg._mid) { if (this.seen.has(msg._mid)) return; this.seen.add(msg._mid); }
+    if (msg._mid) {
+      if (this.seen.has(msg._mid)) return;
+      this.seen.add(msg._mid);
+      // Duplicates arrive seconds apart (P2P vs Worker copy); pings alone would
+      // otherwise grow this forever. A Set iterates oldest-first.
+      if (this.seen.size > 2000) this.seen.delete(this.seen.values().next().value);
+    }
     if (msg._to && msg._to !== this.selfId) return;
     this.onMessage(msg);
   }
