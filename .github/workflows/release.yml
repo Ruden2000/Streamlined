@@ -36,6 +36,20 @@ jobs:
           body: |
             ## Streamlined ${{ github.ref_name }}
 
+            ### Confirm your devices once
+            - **Each device now has its own lasting identity.** The first time two devices link (and once after this update), both show the same six-digit code on the Devices screen. Check that the code matches on both and tap **They match**; nothing can be sent either way until you do. After that the device is remembered, and Streamlined warns you and blocks it if it ever shows up with a different identity.
+            - **Update every device.** Devices on 1.5.0 or older show **Needs update** and can't send or receive with 1.5.1. Windows and the web app update themselves; on Android, install the new APK.
+            - **The synced clipboard is now encrypted** for each confirmed device, like files. It used to travel as plain text, and devices you haven't confirmed no longer receive it.
+
+            ### Fixed in 1.5.1
+            - **"Delivered" now means delivered.** The sending device waits for the receiver to finish and check the file before showing Delivered. If the receiver blocked or couldn't rebuild it, the sender now shows why and offers Retry.
+            - **One device could quarantine every other device** by telling the network it had sent blocked content. A quarantine now only ever applies to the device that sent it, and lasts until the app restarts.
+            - **A join link could silently move a linked device to another network.** It now asks first.
+            - **Links with a `?` query couldn't be opened from the clipboard on Windows**, and links were passed through the command shell. They now open directly in your browser.
+            - The installed web app no longer keeps every old version's files in its offline cache, and the app uses less memory over long sessions.
+
+            ## 1.5.0
+
             ### New look
             - **Redesigned around a departure board.** A red band across the top shows your linked devices as stations on one line, with *You are here* marking this device. The Overview board lists every file as it departs and arrives: time, file, route and status.
             - **See how each file travelled.** The Route column says **Direct** (straight between your devices) or **Relay** (through the encrypted relay when a direct path isn't possible).
