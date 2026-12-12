@@ -125,6 +125,7 @@ function selfDevice() {
 }
 
 /* One identity per install, kept in IndexedDB; the private half can't be read back out. */
+let identityReady = null;
 async function loadIdentity() {
   try {
     const saved = await Store.getMeta("identity");
@@ -161,14 +162,14 @@ async function startNetwork(code) {
   code = code.toUpperCase();
   if (state.network && state.network.code === code) { renderAll(); return true; } // already on it
   const id = (await Crypto.sha256hex("streamlined:" + code)).slice(0, 16);
-  const key = await Crypto.deriveKey(code);           // still used for local at-rest history
+  const key = await Crypto.deriveKey(code);           // history scrambling only: the code sits in localStorage beside it
   // Throwaway keypair for this session. Peers swap public halves on greeting
   // and derive a per-pair key, so traffic stays unreadable later even if the
   // pairing code leaks. The private half never leaves this device.
   const keys = await Crypto.newSessionKeys();
   const pub = await Crypto.exportPublic(keys);
   // The device's lasting identity vouches for this session's key.
-  state.identity = state.identity || await loadIdentity();
+  state.identity = await (identityReady ||= loadIdentity());   // one shared load: two calls must not mint two identities
   const sig = await Crypto.signSession(state.identity, code, state.device.id, pub);
   if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; } // clean up any prior network
   Transport.stop();
@@ -273,7 +274,7 @@ function registerDevice(d) {
   const wasOnline = !!prev.online;
   const next = { ...prev, ...d, lastSeen: Date.now(), online: true, banned: prev.banned || false };
   // A new session key (peer restarted) voids the old pair key until it checks out.
-  if (d.pk !== prev.pk) Object.assign(next, { sessionKey: null, verified: false, digits: null, digitsFor: null, identityChanged: false });
+  if (d.pk !== prev.pk) Object.assign(next, { sessionKey: null, verified: false, digits: null, digitsFor: null, identityChanged: false, rejected: false });
   state.devices.set(d.id, next);
   if (d.pk && prev.pk !== d.pk) establishSession(d.id, d);
   if (!known || prev.name !== d.name || prev.type !== d.type) saveRoster();
@@ -302,7 +303,9 @@ async function establishSession(peerId, peer) {
     d.digits = digits;
     d.digitsFor = peer.ik;   // the identity those digits vouch for; d.ik follows every ping
     d.verified = !!d.pinnedIk && d.pinnedIk === peer.ik;
-    d.identityChanged = !!d.pinnedIk && d.pinnedIk !== peer.ik;
+    d.rejected = !d.verified && rejectedIdentities.has(peer.ik);
+    if (d.rejected) d.digits = null;   // already said no this session: don't ask again
+    d.identityChanged = !d.rejected && !!d.pinnedIk && d.pinnedIk !== peer.ik;
     if (d.identityChanged) toast("danger", "Device identity changed",
       d.name + " is presenting a different identity. Nothing transfers until you compare the code on both devices again.");
     renderDevices(); renderTargets();
@@ -337,11 +340,15 @@ function confirmPair(peerId, match) {
     toast("good", "Device confirmed", d.name + " can send and receive now.");
     return;
   }
-  state.devices.delete(peerId);
-  saveRoster(); renderDevices(); renderTargets();
+  // Deleting the device didn't hold: its next ping re-added it and asked again.
+  rejectedIdentities.add(d.digitsFor);
+  Object.assign(d, { rejected: true, digits: null, verified: false, identityChanged: false });
+  renderDevices(); renderTargets();
   toast("danger", "Codes didn't match", "Something may be relaying the connection to " + d.name +
-    ", so it was unlinked. Link again only from a code or QR you made yourself.");
+    ". Nothing will transfer with it. Restart the app to compare again, or link again from a code or QR you made yourself.");
 }
+// Identities the person said didn't match; until restart, so a mis-tap can be undone.
+const rejectedIdentities = new Set();
 
 /* ---- persistent roster: paired devices stay linked (listed) across
         restarts and offline periods, until the user leaves the network ---- */
@@ -1219,6 +1226,7 @@ function renderDevices() {
     // Online but not yet confirmed: nothing transfers until the digits are compared.
     const confirming = !d.me && d.online && !d.verified && !!d.digits;
     const status = d.banned ? "Quarantined" : d.me ? "This device"
+      : d.online && d.rejected ? "Codes didn't match"
       : d.online && d.identityChanged ? "Identity changed"
       : confirming ? "Compare code"
       : d.online && !d.verified ? "Needs update"
@@ -1242,7 +1250,7 @@ function renderDevices() {
       row.append(yes, no);
     }
     // Trusting one device is safer than switching auto-accept on for everyone.
-    else if (!d.me && !d.banned) {
+    else if (!d.me && !d.banned && !d.rejected) {
       const on = isTrusted(d.id);
       const t = el("button", "btn ghost sm", on ? "Trusted" : "Trust");
       t.title = on ? "Stop auto-accepting files from " + d.name : "Auto-accept files from " + d.name + " without a prompt";
@@ -1281,7 +1289,7 @@ function renderTargets() {
   if (!opts.length) {
     sendTarget = "";
     const anyLinked = [...state.devices.values()].some((d) => !d.me);
-    const unconfirmed = [...state.devices.values()].some((d) => !d.me && d.online && !d.verified);
+    const unconfirmed = [...state.devices.values()].some((d) => !d.me && d.online && !d.verified && !d.rejected);
     box.appendChild(el("span", "pick-none",
       unconfirmed ? "Compare the code on each device before sending. Files you send now wait."
       : anyLinked ? "No devices online. Files you send now wait for one." : "No devices linked yet."));
