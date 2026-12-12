@@ -155,7 +155,7 @@ pass on `main`, then tag `vX.Y.Z`. Don't overlap releases.
 | WebRTC P2P transport, backpressure, resume/retry | ✅ real |
 | Cloudflare signalling Worker + TURN credentials | ✅ deployed |
 | Closed-app notifications (Web Push, FCM, desktop helper) | ✅ real |
-| History encrypted at rest (records in `localStorage`, file copies in IndexedDB) | ✅ real |
+| History kept on the device, encrypted with the code-derived network key (records in `localStorage`, file copies in IndexedDB). The code is stored beside it, so this stops casual reading, not someone with access to the device | ⚠️ partial |
 | QR pairing (generated locally, scannable by any camera app) | ✅ real |
 | Windows code signing + Store package | ⚙️ wired, dormant until Azure/Store secrets are added (see `docs/STORE.md`) |
 | Android store listing | ⚠️ needs Play Console account and the PWABuilder fingerprint in `assetlinks.json` |

@@ -75,7 +75,7 @@
 
   <main>
     <h1>Privacy Policy</h1>
-    <p class="subtitle">Last updated: June 24, 2026</p>
+    <p class="subtitle">Last updated: December 12, 2026</p>
 
     <div class="card">
       <p><strong>Short version:</strong> Streamlined transfers your files directly between your devices using end-to-end encryption. Your files never touch our servers. We collect no personal data, require no account, and store nothing about you.</p>
@@ -95,7 +95,7 @@
     </ul>
 
     <h2>3. Encryption</h2>
-    <p>All file transfers are protected with AES-256-GCM encryption. The encryption key is derived from your 6-digit pairing code on your device using PBKDF2 and is never transmitted to any server. Only devices that know the pairing code can decrypt the data.</p>
+    <p>All file transfers and the synced clipboard are protected with AES-256-GCM encryption. Each time two of your devices connect, they agree on a fresh key using an Elliptic-Curve Diffie-Hellman exchange; that key is made on the two devices and is never transmitted to any server. Each device also has its own identity key, and you confirm a six-digit code once when two devices first link, so only devices you have confirmed can decrypt the data.</p>
 
     <h2>4. TURN Relay Servers</h2>
     <p>In some network environments (e.g., behind strict firewalls), file data may briefly route through a TURN relay server to establish the peer connection. When this occurs, the data is encrypted end-to-end and the relay server cannot read the file contents. Relay usage is determined automatically by your network and is not logged.</p>

@@ -8,8 +8,9 @@
 
    IndexedDB stores binary natively and its quota is a share of free disk,
    so copies are limited by the setting rather than by the browser. Blobs are
-   still encrypted with the network key before they are written, so the
-   "encrypted at rest" promise holds.
+   still encrypted with the network key before they are written. That key
+   comes from the pairing code, which is stored on this device too, so this
+   stops casual reading, not someone with access to the device.
    ==================================================================== */
 const DB_NAME = "streamlined";
 const DB_VERSION = 1;

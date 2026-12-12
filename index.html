@@ -154,7 +154,7 @@
       </div>
       <input id="histSearch" class="hist-search" type="search" placeholder="Search by file or device" aria-label="Search transfer history" />
       <div class="panel"><div id="historyList"></div></div>
-      <p class="notice">History stays on this device and is encrypted at rest. Received files can be downloaded again for the <strong id="dlCountLabel">3</strong> most recent only.</p>
+      <p class="notice">History stays on this device. It is scrambled with your network key, which keeps it from casual reading but not from someone with full access to this device. Received files can be downloaded again for the <strong id="dlCountLabel">3</strong> most recent only.</p>
     </div>
 
     <!-- ============ CLIPBOARD ============ -->
@@ -291,7 +291,7 @@
       </div>
       <h2 class="section-title">Blocked files</h2>
       <div class="panel"><div id="incidentsList"></div></div>
-      <p class="notice">Content safety scanning runs on this device, before encryption. When it blocks a file, the file never leaves, and the sending device is marked quarantined on your linked devices.</p>
+      <p class="notice">Content safety scanning runs on this device, before encryption. When it blocks a file, the file never leaves, and this device is blocked from sending until the app restarts.</p>
     </div>
   </main>
 </div>
