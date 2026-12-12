@@ -813,7 +813,7 @@ function ingestChunk(tid, off, bytes, total) {
   armReceiveWatchdog(tid);   // progress means the sender is alive
   const rec = state.transfers.get(tid);
   if (rec && total) {
-    rec.progress = Math.round((inc.received / total) * 100);
+    rec.progress = Math.min(100, Math.round((inc.received / total) * 100));
     noteProgress(rec, inc.received);
     queueProgress(tid);
   }
@@ -835,32 +835,49 @@ function failReceive(tid, e) {
   finishDownloadBox(tid, "failed");
 }
 
+/* Each frame is decrypted asynchronously, while the sender's "complete" needs
+   no decryption, so it could overtake the last chunks and finalize a file
+   without its tail. Chunks now run one after another on a per-transfer chain,
+   which onComplete waits for. Only the device that offered the file counts. */
+function queueChunk(tid, from, work) {
+  const inc = state.incoming.get(tid);
+  if (!inc || inc.meta.from !== from || !state.network) return;
+  inc.chain = (inc.chain || Promise.resolve()).then(async () => {
+    if (state.incoming.get(tid) !== inc) return;   // failed or finished meanwhile
+    try { const [off, bytes, total] = await work(); ingestChunk(tid, off, bytes, total); }
+    catch (e) { failReceive(tid, e); }
+  });
+}
+
 /* Binary payload frames (v2 wire format). */
-async function onBinaryFrame(peerId, buf) {
+function onBinaryFrame(peerId, buf) {
   const f = decodeFrame(buf);
   if (!f || !f.header || f.header.t !== "c") return;
   const { tid, off, total, iv } = f.header;
-  if (!state.incoming.has(tid) || !state.network) return;
-  try {
-    const bytes = await Crypto.decryptRaw(keyForPeer(peerId), b64ToBytes(iv), f.payload);
-    ingestChunk(tid, off, bytes, total);
-  } catch (e) { failReceive(tid, e); }
+  queueChunk(tid, peerId, async () => [off, await Crypto.decryptRaw(keyForPeer(peerId), b64ToBytes(iv), f.payload), total]);
 }
 
 /* Legacy JSON+base64 chunks, still accepted from older builds. */
-async function onChunk(msg) {
-  if (!state.incoming.has(msg.tid)) return;
-  try {
-    const bytes = await Crypto.decrypt(keyForPeer(msg._from), msg.iv, msg.ct);
-    ingestChunk(msg.tid, msg.off, bytes, msg.total);
-  } catch (e) { failReceive(msg.tid, e); }
+function onChunk(msg) {
+  queueChunk(msg.tid, msg._from, async () => [msg.off, await Crypto.decrypt(keyForPeer(msg._from), msg.iv, msg.ct), msg.total]);
 }
 
 async function onComplete(msg) {
   const inc = state.incoming.get(msg.tid);
   const rec = state.transfers.get(msg.tid);
-  if (!inc || !rec) return;
+  if (!inc || !rec || inc.meta.from !== msg._from) return;
+  await inc.chain;                                    // every chunk already sent is in
+  if (state.incoming.get(msg.tid) !== inc) return;    // a chunk failed meanwhile
   clearReceiveWatchdog(msg.tid);
+  // A short file must not be saved and confirmed as delivered.
+  if (inc.received !== inc.meta.size) {
+    tellSenderFailed(msg.tid, "The file arrived incomplete");
+    if (inc.received < inc.meta.size) stashPartial(msg.tid);   // too many bytes: nothing worth resuming
+    state.incoming.delete(msg.tid);
+    failTransfer(msg.tid, "Arrived incomplete");
+    finishDownloadBox(msg.tid, "failed");
+    return;
+  }
   if (inc.fid) state.partials.delete(inc.fid);
   const blob = finalizeIncoming(inc, msg.mime);
 
