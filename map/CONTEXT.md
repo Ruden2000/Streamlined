@@ -1,0 +1,28 @@
+# How to walk the map
+
+Start at [AGENTS.md](AGENTS.md), pick a cluster, open its `_index.md`, then one card. Each card says why the thing has its shape, where it lives (`path:line`), and what a change to it hits.
+
+## Universes
+
+| Universe | Meaning | In this repo |
+|---|---|---|
+| live | in force; implement and cite against these | everything carded unless marked otherwise |
+| leftover | present, no longer the main path | JSON `chunk` messages (binary frames replaced them); the same-browser BroadcastChannel transport (fallback when the Worker is unreachable); `server/signaling.js` (local development only) |
+| ghost | named but not wired; do not build on it | the image-hash blocklist in `src/scanner.js` (always empty); Capacitor's example tests under `android/app/src/test` and `androidTest` |
+
+## Names that collide
+
+| Word | Means | Not to be confused with |
+|---|---|---|
+| pairing code | the 6-character network code (`state.network.code`), in join links and QR codes | the six confirmation digits (`d.digits`) |
+| network | the room a pairing code opens; room id is `sha256("streamlined:"+code)` cut to 16 hex | a Wi-Fi network |
+| confirmed | a peer whose identity key is pinned (`d.verified`, `d.pinnedIk`) | Trust |
+| Trust | auto-accept offers from one device (`settings.trusted`) | confirmed |
+| quarantine | this device blocked from sending until restart (`banned` in code) | a blocked file |
+| Delivered / Arrived | sent / received transfer with status `done` | Complete (the download box only) |
+| listener | the Windows tray helper's Worker socket (`role: "listener"`) | a DOM event listener |
+| network key | key from the pairing code, history storage only (`state.network.key`) | the per-pair session key (`d.sessionKey`) |
+
+## Status of the map
+
+Slice 1 (catalog and stub cards) is written. Cards fill in slice 2; `processes/` and `effects/` come after, each checked before the next starts.
