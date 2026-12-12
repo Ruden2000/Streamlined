@@ -133,9 +133,11 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: 58dfc502551cd9ac7d469edbfee963a1
         run: |
+          # Fail, don't skip: a skipped deploy showed green and left the site on an old build.
+          # Nothing else needs this job, so the installers and APK still publish.
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "no CLOUDFLARE_API_TOKEN secret — skipping Pages deploy (deploy manually with: npx wrangler pages deploy dist --project-name streamlined)"
-            exit 0
+            echo "::error::No CLOUDFLARE_API_TOKEN secret, so the web app was NOT deployed. Add the secret, or deploy by hand: npm run build && npx wrangler pages deploy dist --project-name streamlined --branch main"
+            exit 1
           fi
           npx wrangler pages deploy dist --project-name streamlined
 
