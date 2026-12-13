@@ -5,7 +5,7 @@ description: "One Durable Object per room id: admits up to six peers, relays SDP
 cluster: transport
 universe: live
 status: verified
-verified: 2026-12-12 @ 70dcb3d
+verified: 2026-12-12 @ c44975b
 entity: server/cloudflare/worker.js
 ---
 

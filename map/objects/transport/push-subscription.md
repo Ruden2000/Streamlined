@@ -5,7 +5,7 @@ description: Web Push endpoints and Android FCM tokens a room keeps so a closed 
 cluster: transport
 universe: live
 status: verified
-verified: 2026-12-12 @ 70dcb3d
+verified: 2026-12-12 @ c44975b
 entity: server/cloudflare/worker.js
 ---
 
@@ -20,8 +20,8 @@ A Web Push carries no payload, so nothing about the file sits in the push servic
 ## Shape
 
 - Tables: `subs(endpoint PK, device_id, sub)` and `fcm(token PK, device_id)`: `server/cloudflare/worker.js:29-34`
-- Registered by: `subscribePush` (web shell only, needs permission, posts to `/subscribe?room=`, `src/app.js:1741-1760`) and `sendFcmToken` (Capacitor only, `src/app.js:1774-1804`). Both run on network start (`src/app.js:194-198`) and when notifications are allowed (`src/app.js:1722-1727`).
-- The room and Worker base are handed to the service worker and kept in the `sl-meta` cache: `src/app.js:1758`, `public/sw.js:87-105`
+- Registered by: `subscribePush` (web shell only, needs permission, posts to `/subscribe?room=`, `src/app.js:1355-1374`) and `sendFcmToken` (Capacitor only, `src/app.js:1388-1418`). Both run on network start (`src/app.js:194-198`) and when notifications are allowed (`src/app.js:1336-1341`).
+- The room and Worker base are handed to the service worker and kept in the `sl-meta` cache: `src/app.js:1372`, `public/sw.js:87-105`
 - On `notify`: a VAPID-signed empty push to each non-live `subs` row (`server/cloudflare/worker.js:157-177`), and FCM HTTP v1 with the file name in the body (`server/cloudflare/worker.js:181-203`)
 - Wake-up: the service worker fetches `/last-notify` and shows "incoming file": `public/sw.js:107-127`
 - The VAPID public key must match in `src/config.js:25-28` and the `wrangler.toml` vars. The private half is the `VAPID_PRIVATE` secret.

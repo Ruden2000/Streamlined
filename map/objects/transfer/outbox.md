@@ -5,7 +5,7 @@ description: Files queued in memory while no confirmed device is online; alerts 
 cluster: transfer
 universe: live
 status: verified
-verified: 2026-12-12 @ 70dcb3d
+verified: 2026-12-12 @ c44975b
 entity: src/app.js
 ---
 
@@ -15,16 +15,16 @@ The outbox is `state.outbox`: files waiting because no confirmed device was onli
 
 ## Why this shape
 
-A device resting in its tray helper, or a phone with the app closed, is exactly who the alert is for. Queueing sends one `notify` per batch, so those devices hear about it. Both queue paths used to skip the alert (`src/app.js:421-426`).
+A device resting in its tray helper, or a phone with the app closed, is exactly who the alert is for. Queueing sends one `notify` per batch, so those devices hear about it. Both queue paths used to skip the alert (`src/app.js:420-425`).
 
 ## Shape
 
-- Item: `{ id, file, ts, notified }`: `src/state.js:19`, `src/app.js:447`, `src/app.js:496`
-- Filled when no target is picked (`src/app.js:443-450`) or the target went unsendable (`src/app.js:491-499`)
-- One alert per batch, `queued: true`: `src/app.js:427-436`
-- Drained by `flushOutbox` once any device is sendable: `src/app.js:459-468`. That runs from `registerDevice` (`src/app.js:281`) and `onConfirmed` (`src/app.js:318`).
-- Drain sends every item to `"*"`, meaning every sendable device (`src/app.js:467`). Items do not record the device they were queued for (`src/app.js:447`, `src/app.js:496`).
-- Memory only: lost on restart (`src/app.js:456-458`) and cleared on leave (`src/app.js:260`)
+- Item: `{ id, file, ts, notified }`: `src/state.js:19`, `src/app.js:446`, `src/app.js:495`
+- Filled when there is no sendable target, so `currentTarget()` returns "" (`src/app.js:1148-1151`, `src/app.js:442-449`) or the target went unsendable (`src/app.js:490-498`)
+- One alert per batch, `queued: true`: `src/app.js:426-435`
+- Drained by `flushOutbox` once any device is sendable: `src/app.js:458-467`. That runs from `registerDevice` (`src/app.js:280`) and `onConfirmed` (`src/app.js:317`).
+- Drain sends every item to `"*"`, meaning every sendable device (`src/app.js:466`). Items do not record the device they were queued for (`src/app.js:446`, `src/app.js:495`).
+- Memory only: lost on restart (`src/app.js:455-457`) and cleared on leave (`src/app.js:259`)
 
 ## Connected to
 
@@ -47,4 +47,4 @@ A device resting in its tray helper, or a phone with the app closed, is exactly 
 
 ## See
 
-- Source: `src/app.js:421-468`
+- Source: `src/app.js:420-467`

@@ -5,7 +5,7 @@ description: PBKDF2 key from the pairing code that scrambles local history and s
 cluster: pairing
 universe: live
 status: verified
-verified: 2026-12-12 @ 70dcb3d
+verified: 2026-12-12 @ c44975b
 entity: src/crypto.js
 ---
 
@@ -22,7 +22,7 @@ It used to be the transfer key. It was demoted when per-session keys arrived (`s
 - PBKDF2-SHA256 over the code, fixed salt `"streamlined-v1-pairing-salt"`, 100,000 iterations, giving AES-GCM 256: `src/crypto.js:8-14`
 - Made in `startNetwork`: `src/app.js:165`, `src/app.js:176`
 - Encrypts history and incidents as one blob in `sl:hist:<roomId>`: `src/app.js:47-75`
-- Encrypts saved copies in IndexedDB: `src/app.js:962`, `src/app.js:978`
+- Encrypts saved copies in IndexedDB: `src/app.js:951`, `src/app.js:967`
 
 ## Connected to
 
@@ -33,7 +33,7 @@ It used to be the transfer key. It was demoted when per-session keys arrived (`s
 
 ## If you change this
 
-- **Hits:** history decryption. A new salt, iteration count or KDF makes `loadHistory` fail. Its catch silently resets history and incidents to empty (`src/app.js:74`), and every saved copy reads as "stored copy unreadable" (`src/app.js:980`). Plan a migration that decrypts with the old key first.
+- **Hits:** history decryption. A new salt, iteration count or KDF makes `loadHistory` fail. Its catch silently resets history and incidents to empty (`src/app.js:74`), and every saved copy reads as "stored copy unreadable" (`src/app.js:969`). Plan a migration that decrypts with the old key first.
 - **Does not hit:** peers, the Worker or version skew. The key is local only, so devices may differ.
 
 ## Surfaces

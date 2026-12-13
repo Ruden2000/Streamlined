@@ -5,7 +5,7 @@ description: "Windows tray process: one listener socket that raises a native not
 cluster: platforms
 universe: live
 status: verified
-verified: 2026-12-12 @ 70dcb3d
+verified: 2026-12-12 @ c44975b
 entity: src-tauri/src/lib.rs
 ---
 
@@ -21,7 +21,7 @@ Closing to the tray destroys the webview to free its memory. Only this small tas
 
 - Loop: connect `signalingUrl?room=<id>`, send `join` with `role: "listener"`, read text frames, reconnect after 3 s: `src-tauri/src/lib.rs:45-102`
 - Notifies only when no window is visible, using `name` and `fromName` from the `notify`: `src-tauri/src/lib.rs:73-90`
-- Room handoff from the webview: `set_active_room { signalingUrl, room, code, selfId }`, camelCase over serde (`src/app.js:190`, `src-tauri/src/lib.rs:28-35`, `src-tauri/src/lib.rs:106-117`). The webview reads it back at startup (`src/app.js:2446-2448`, `src-tauri/src/lib.rs:119-122`). It is cleared on leave (`src/app.js:250`, `src-tauri/src/lib.rs:124-130`).
+- Room handoff from the webview: `set_active_room { signalingUrl, room, code, selfId }`, camelCase over serde (`src/app.js:190`, `src-tauri/src/lib.rs:28-35`, `src-tauri/src/lib.rs:106-117`). The webview reads it back at startup (`src/app.js:1869-1871`, `src-tauri/src/lib.rs:119-122`). It is cleared on leave (`src/app.js:250`, `src-tauri/src/lib.rs:124-130`).
 - The room is held in memory (`Helper`, `src-tauri/src/lib.rs:37-41`), so it lasts as long as the process. `code` is carried, but `run_helper` uses only the URL, room and id.
 - Sign-in boot (`--hidden`): the webview hands over the room, then closes itself once. `launch_hidden` is one-shot: `src/app.js:237-245`, `src-tauri/src/lib.rs:537-555`
 - Worker side: listeners are capped at six, excluded from the mesh and from `peer-left`, and receive every `notify` (`server/cloudflare/worker.js:89-97`, `server/cloudflare/worker.js:113-121`, `server/cloudflare/worker.js:135-141`)

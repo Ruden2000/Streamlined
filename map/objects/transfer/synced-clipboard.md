@@ -5,7 +5,7 @@ description: Shared text sent to each confirmed device under its own session key
 cluster: transfer
 universe: live
 status: verified
-verified: 2026-12-12 @ 70dcb3d
+verified: 2026-12-12 @ c44975b
 entity: src/app.js
 ---
 
@@ -19,13 +19,13 @@ Each confirmed device gets its own copy, encrypted with that pair's [Session key
 
 ## Shape
 
-- Local edit is debounced 350 ms, then sent to every sendable device: `src/app.js:1625-1632`
-- Encrypted per device: `src/app.js:1633-1641`
-- Receive: plaintext clips (1.5.0) are ignored. Without a key, the clip is held in `d.pendingClip`. Stale timestamps are dropped. The field is not overwritten while the person is typing: `src/app.js:1642-1655`
-- On confirmation the current clip is sent and any held clip opened: `src/app.js:316-323`
-- Rendered with `linkify`, which escapes first: `src/app.js:1662`, `src/util.js:39-51`
+- Local edit is debounced 350 ms, then sent to every sendable device: `src/app.js:1249-1256`
+- Encrypted per device: `src/app.js:1257-1265`
+- Receive: plaintext clips (1.5.0) are ignored. Without a key, the clip is held in `d.pendingClip`. Stale timestamps are dropped. The field is not overwritten while the person is typing: `src/app.js:1266-1277`
+- On confirmation the current clip is sent and any held clip opened: `src/app.js:315-322`
+- Rendered with `linkify`, which escapes first: `src/ui/Clipboard.jsx:35`, `src/util.js:39-51`
 - Not persisted. Cleared on leave: `src/app.js:255`
-- The comment at `src/app.js:1618-1620` says the Worker relays clips when the direct link is down. The code sends them with `Transport.send`, which uses only the data channel (`src/transport.js:281-287`). A device without a live peer link gets no clip until it reconnects.
+- The comment at `src/app.js:1242-1244` says the Worker relays clips when the direct link is down. The code sends them with `Transport.send`, which uses only the data channel (`src/transport.js:281-287`). A device without a live peer link gets no clip until it reconnects.
 
 ## Connected to
 
@@ -36,7 +36,7 @@ Each confirmed device gets its own copy, encrypted with that pair's [Session key
 
 ## If you change this
 
-- **Hits:** the `clip { iv, ct }` shape (older builds). The `linkify` escape is the only thing between peer text and `innerHTML` (`src/app.js:1662`).
+- **Hits:** the `clip { iv, ct }` shape (older builds). The `linkify` escape is the only thing between peer text and `dangerouslySetInnerHTML` (`src/ui/Clipboard.jsx:35`).
 - **Does not hit:** history, or the Worker.
 
 ## Surfaces
@@ -47,4 +47,4 @@ Each confirmed device gets its own copy, encrypted with that pair's [Session key
 
 ## See
 
-- Source: `src/app.js:1615-1668`
+- Source: `src/app.js:1239-1282`

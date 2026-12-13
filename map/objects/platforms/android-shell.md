@@ -5,7 +5,7 @@ description: "Capacitor wrapper around the same web app: bare activity, camera a
 cluster: platforms
 universe: live
 status: verified
-verified: 2026-12-12 @ 70dcb3d
+verified: 2026-12-12 @ c44975b
 entity: capacitor.config.json
 ---
 
@@ -15,14 +15,14 @@ The Android shell is the Capacitor app `com.streamlined.app`. It loads the built
 
 ## Why this shape
 
-Every platform runs the same `src/`, so the shell adds only what a WebView lacks. The WebView has no Notification API, so in-app alerts use the Local Notifications plugin. Waking a closed app needs FCM (`src/app.js:1693-1698`).
+Every platform runs the same `src/`, so the shell adds only what a WebView lacks. The WebView has no Notification API, so in-app alerts use the Local Notifications plugin. Waking a closed app needs FCM (`src/app.js:1307-1312`).
 
 ## Shape
 
 - `appId: com.streamlined.app`, `webDir: dist`: `capacitor.config.json`
 - Activity: a bare `BridgeActivity`: `android/app/src/main/java/com/streamlined/app/MainActivity.java:5`
 - Manifest: `singleTask`, `INTERNET`, `CAMERA`: `android/app/src/main/AndroidManifest.xml:15`, `android/app/src/main/AndroidManifest.xml:34`, `android/app/src/main/AndroidManifest.xml:37`
-- Plugins: local-notifications and push-notifications: `package.json:31-32`, `src/app.js:1695-1698`, `src/app.js:1774-1804`
+- Plugins: local-notifications and push-notifications: `package.json:32-33`, `src/app.js:1309-1312`, `src/app.js:1388-1418`
 - FCM applies only when `google-services.json` is present, and it is not in the repo: `android/app/build.gradle:60-65`
 - Version: `android/app/build.gradle:10-11`. See [Release version](release-version.md).
 - The copied web build under `android/app/src/main/assets/public` is gitignored (`android/.gitignore:96`)

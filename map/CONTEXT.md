@@ -25,6 +25,4 @@ Start at [AGENTS.md](AGENTS.md), pick a cluster, open its `_index.md`, then one 
 
 ## Status of the map
 
-All 25 object cards, four process cards and the change-impact index are written and verified against commit `70dcb3d` (2026-12-12). Read every `src/app.js:<line>` citation as "in `src/app.js` at `70dcb3d`" (`git show 70dcb3d:src/app.js`).
-
-A React UI rebuild is moving code out of `src/app.js`. The rendering section (`src/app.js:1152-1613` at `70dcb3d`) and the UI wiring (`src/app.js:1959-2378`) now live in `src/ui/*.jsx`. Logic calls `emit()` from `src/ui/store.js`, and the entry is `src/main.jsx` (`src/main.js` and `src/styles.css` are gone). Until the cards are re-verified after that commit, find the code by the function name a card mentions, not by line. Mark a card `stale` rather than guessing a new line.
+All 25 object cards, four process cards and the change-impact index are verified against commit `c44975b` (2026-12-12), after the React UI rebuild. `src/app.js` holds the logic and the actions the UI calls. The screens are `src/ui/*.jsx`, drawn from the `ui` object and `emit()` in `src/ui/store.js`, and the entry is `src/main.jsx`. When code moves again, re-check citations with `git show <commit>:<path>`, and mark a card `stale` rather than guessing a new line.

@@ -5,7 +5,7 @@ description: Bytes kept from an interrupted receive so a retry resumes instead o
 cluster: transfer
 universe: live
 status: verified
-verified: 2026-12-12 @ 70dcb3d
+verified: 2026-12-12 @ c44975b
 entity: src/app.js
 ---
 
@@ -19,12 +19,12 @@ Retrying a large file from zero is the common complaint, so the receiver parks w
 
 ## Shape
 
-- `fid = name|size|lastModified`, computed by the sender and sent in `offer`: `src/app.js:552-555`, `src/app.js:518`
-- Entry: `{ blob, received, ordered }`: `src/state.js:31-33`, `src/app.js:771-776`
-- Stashed on watchdog timeout, decrypt failure, or a short completion: `src/app.js:707`, `src/app.js:832`, `src/app.js:875`
-- Reused by `acceptOffer`, which sends `resumeFrom = received` (`src/app.js:721-738`). The sender clamps it and starts there (`src/app.js:593`, `src/app.js:612`).
-- Deleted on success: `src/app.js:881`. Memory only, cleared on leave: `src/app.js:260`
-- Gap: `stashPartial` folds pending chunks only on the ordered path (`src/app.js:774`, `src/app.js:787`). A partial from an out-of-order transfer keeps `received`, but not the unfolded chunks, so a resume would skip bytes it never kept. Ordered channels make this path rare (`src/transport.js:218`).
+- `fid = name|size|lastModified`, computed by the sender and sent in `offer`: `src/app.js:551-554`, `src/app.js:517`
+- Entry: `{ blob, received, ordered }`: `src/state.js:31-33`, `src/app.js:760-765`
+- Stashed on watchdog timeout, decrypt failure, or a short completion: `src/app.js:706`, `src/app.js:821`, `src/app.js:864`
+- Reused by `acceptOffer`, which sends `resumeFrom = received` (`src/app.js:720-737`). The sender clamps it and starts there (`src/app.js:592`, `src/app.js:611`).
+- Deleted on success: `src/app.js:870`. Memory only, cleared on leave: `src/app.js:259`
+- Gap: `stashPartial` folds pending chunks only on the ordered path (`src/app.js:763`, `src/app.js:776`). A partial from an out-of-order transfer keeps `received`, but not the unfolded chunks, so a resume would skip bytes it never kept. Ordered channels make this path rare (`src/transport.js:218`).
 
 ## Connected to
 
@@ -47,4 +47,4 @@ Retrying a large file from zero is the common complaint, so the receiver parks w
 
 ## See
 
-- Source: `src/app.js:770-776`
+- Source: `src/app.js:759-765`

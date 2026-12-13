@@ -5,7 +5,7 @@ description: Six digits both devices show for a pair, built from the two identit
 cluster: pairing
 universe: live
 status: verified
-verified: 2026-12-12 @ 70dcb3d
+verified: 2026-12-12 @ c44975b
 entity: src/crypto.js
 ---
 
@@ -20,10 +20,10 @@ The digits are built from the two identities and the pairing code, not from the 
 ## Shape
 
 - `SHA-256("streamlined-pair-v1|" + code + "|" + sorted identity pubs)`, first three bytes mod 1,000,000, zero-padded: `src/crypto.js:97-104`
-- Computed next to the session key: `src/app.js:296-299`. Stored as `d.digits` and `d.digitsFor = peer.ik`: `src/app.js:303-304`
-- Shown with Match / Don't match buttons while online and unconfirmed: `src/app.js:1243-1266`
-- Match: `pinnedIk = digitsFor`, `verified` once a session key exists, and the roster is saved: `src/app.js:333-341`
-- Don't match: the identity goes into `rejectedIdentities` for this process only (a restart undoes a mis-tap). The digits clear and the pair stays unusable: `src/app.js:343-351`, `src/app.js:306-307`
+- Computed next to the session key: `src/app.js:295-298`. Stored as `d.digits` and `d.digitsFor = peer.ik`: `src/app.js:302-303`
+- Shown with Match / Don't match buttons while online and unconfirmed: `src/ui/Devices.jsx:35-45`
+- Match: `pinnedIk = digitsFor`, `verified` once a session key exists, and the roster is saved: `src/app.js:332-340`
+- Don't match: the identity goes into `rejectedIdentities` for this process only (a restart undoes a mis-tap). The digits clear and the pair stays unusable: `src/app.js:342-350`, `src/app.js:305-306`
 
 ## Connected to
 
@@ -34,7 +34,7 @@ The digits are built from the two identities and the pairing code, not from the 
 
 ## If you change this
 
-- **Hits:** version skew. Two builds with different derivations show different digits, and a careful person taps Don't match. The device row UI is at `src/app.js:1243-1266`. Covered by `test/session.test.js`.
+- **Hits:** version skew. Two builds with different derivations show different digits, and a careful person taps Don't match. The device row UI is at `src/ui/Devices.jsx:35-45`. Covered by `test/session.test.js`.
 - **Does not hit:** existing pins. `pinnedIk` stores the identity, not the digits, so confirmed pairs stay confirmed. The [Session key](session-key.md) is not touched.
 
 ## Surfaces
@@ -46,4 +46,4 @@ The digits are built from the two identities and the pairing code, not from the 
 
 ## See
 
-- Source: `src/crypto.js:97-104`, `src/app.js:333-351`
+- Source: `src/crypto.js:97-104`, `src/app.js:332-350`
