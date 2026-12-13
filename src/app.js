@@ -443,7 +443,7 @@ async function sendSelected() {
     // no device online right now — queue locally and auto-send on reconnect
     state.selected = []; emit();
     announceQueued(files, "*");
-    for (const f of files) state.outbox.push({ id: uid(), file: f, ts: Date.now(), notified: true });
+    for (const f of files) state.outbox.push({ id: uid(), file: f, to: "*", ts: Date.now(), notified: true });
     emit();
     toast("info", "Queued", files.length + " file" + (files.length > 1 ? "s are" : " is") + " waiting. Your other devices have been alerted — sending starts as soon as one opens Streamlined.");
     return;
@@ -459,11 +459,14 @@ function flushOutbox() {
   if (!state.outbox.length) return;
   // Only drain once somebody can actually receive, otherwise sendOneFile just
   // re-queues each item and we churn (and spam toasts).
-  if (![...state.devices.values()].some(canSendTo)) return;
-  const items = state.outbox.splice(0);
+  const anyone = [...state.devices.values()].some(canSendTo);
+  const ready = (it) => it.to === "*" ? anyone : canSendTo(state.devices.get(it.to) || {});
+  const items = state.outbox.filter(ready);
+  if (!items.length) return;
+  state.outbox = state.outbox.filter((it) => !ready(it));
   emit();
   toast("good", "Device online", "Sending " + items.length + " queued file" + (items.length > 1 ? "s" : "") + "…");
-  (async () => { for (const it of items) await sendOneFile(it.file, "*", { notified: !!it.notified }); })();
+  (async () => { for (const it of items) await sendOneFile(it.file, it.to, { notified: !!it.notified }); })();
 }
 
 async function sendOneFile(file, targetId, opts) {
@@ -492,9 +495,10 @@ async function sendOneFile(file, targetId, opts) {
     // it anyway (see announceQueued) and hold the file until it is back.
     if (!alreadyAnnounced) announceQueued([file], targetId);
     // Re-queue instead of dropping the file on the floor.
-    state.outbox.push({ id: uid(), file, ts: Date.now(), notified: true });
+    state.outbox.push({ id: uid(), file, to: targetId, ts: Date.now(), notified: true });
     emit();
-    toast("warn", "Waiting for a device", '"' + file.name + '" is queued. Your other devices have been alerted — it sends as soon as one opens Streamlined.');
+    toast("warn", "Waiting for a device", '"' + file.name + '" is queued. Your other devices have been alerted — it sends as soon as ' +
+      (targetId === "*" ? "one opens Streamlined." : deviceName(targetId) + " is back."));
     return;
   }
 
@@ -586,7 +590,7 @@ function failTransfer(tid, reason) {
 
 async function onAccept(msg) {
   const rec = state.transfers.get(msg.tid);
-  if (!rec || rec.dir !== "sent") return;
+  if (!rec || rec.dir !== "sent" || msg._from !== rec.to) return;
   clearTimeout(rec._offerTimer);
   rec.bin = !!msg.bin;                                   // receiver understands binary frames
   rec.resumeFrom = Math.max(0, Math.min(msg.resumeFrom || 0, rec.size));
@@ -595,7 +599,7 @@ async function onAccept(msg) {
 }
 function onDecline(msg) {
   const rec = state.transfers.get(msg.tid);
-  if (!rec) return;
+  if (!rec || rec.dir !== "sent" || msg._from !== rec.to) return;
   // A reason means the receiver gave up mid-transfer: keep it retryable.
   if (msg.reason && (rec.status === "sending" || rec.status === "awaiting")) { failTransfer(msg.tid, String(msg.reason)); return; }
   rec.status = "declined"; emit();
@@ -759,7 +763,7 @@ function declineOffer(meta) { Transport.send({ type: "decline", _to: meta.from, 
 /* Keep what we already have so a retry can resume rather than restart. */
 function stashPartial(tid) {
   const inc = state.incoming.get(tid);
-  if (!inc || !inc.fid || inc.received <= 0) return;
+  if (!inc || !inc.fid || inc.received <= 0 || !inc.ordered) return;
   flushPending(inc);                       // fold before parking it
   state.partials.set(inc.fid, { blob: inc.blob, received: inc.received, ordered: inc.ordered });
 }

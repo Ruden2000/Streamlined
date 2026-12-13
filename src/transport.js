@@ -236,7 +236,7 @@ export class WebRTCTransport extends BaseTransport {
     dc.onclose = () => { peer.open = false; };
     dc.onmessage = (e) => {
       // Control messages are JSON strings; file payloads arrive as raw binary.
-      if (typeof e.data === "string") { try { this._deliver(JSON.parse(e.data)); } catch {} }
+      if (typeof e.data === "string") { try { const m = JSON.parse(e.data); m._from = peerId; this._deliver(m); } catch {} }
       else this.onBinary(peerId, e.data);
     };
   }

@@ -78,6 +78,20 @@ describe("WebRTC notify relay", () => {
   });
 });
 
+describe("data channel sender id", () => {
+  it("takes _from from the link, not from the message", () => {
+    const got = [];
+    const t = new WebRTCTransport({ selfId: "self", room: "r", signalingUrl: "ws://x", onMessage: (m) => got.push(m) });
+    t.peers.set("p1", { pc: null, dc: null, open: false, pending: [] });
+    const dc = {};
+    t._setupDc("p1", dc);
+    dc.onmessage({ data: JSON.stringify({ type: "decline", tid: "t1", _from: "p2", _mid: "m1" }) });
+    dc.onmessage({ data: JSON.stringify({ type: "ping", _from: "self", _mid: "m2" }) });
+    dc.onmessage({ data: "null" });
+    expect(got.map((m) => [m.type, m._from])).toEqual([["decline", "p1"], ["ping", "p1"]]);
+  });
+});
+
 describe("route() reports the ICE path", () => {
   const statsOf = (entries) => { const m = new Map(entries.map((e) => [e.id, e])); return m; };
   const peerWith = (stats) => ({ open: true, pc: { getStats: async () => stats } });

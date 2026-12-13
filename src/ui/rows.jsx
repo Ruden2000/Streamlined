@@ -1,5 +1,5 @@
 import { fmtBytes } from "../util.js";
-import { peerRoute, rateText, hasCopy, folderSaveAvailable, removeQueued, retryTransfer, dismissTransfer, previewHistory, downloadHistory, openSaved, revealSaved } from "../app.js";
+import { peerRoute, deviceName, rateText, hasCopy, folderSaveAvailable, removeQueued, retryTransfer, dismissTransfer, previewHistory, downloadHistory, openSaved, revealSaved } from "../app.js";
 import { clock, fileExt, ROUTE_LABEL, ROUTE_TITLE } from "./parts.jsx";
 
 function statusOf(t) {
@@ -26,7 +26,7 @@ export function QueuedRow({ q }) {
       <span className="ext">{fileExt(q.file.name)}</span>
       <div className="row-main">
         <span className="row-name">{q.file.name}</span>
-        <span className="row-sub">Waits until a device comes online (kept until this app closes) · {fmtBytes(q.file.size)}</span>
+        <span className="row-sub">{q.to && q.to !== "*" ? "Waits for " + deviceName(q.to) : "Waits until a device comes online"} (kept until this app closes) · {fmtBytes(q.file.size)}</span>
       </div>
       <span className="chip idle">Queued</span>
       <div className="row-acts"><button className="btn ghost sm" aria-label={"Remove " + q.file.name + " from queue"} onClick={() => removeQueued(q.id)}>Remove</button></div>
