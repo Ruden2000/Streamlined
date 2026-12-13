@@ -25,4 +25,6 @@ Start at [AGENTS.md](AGENTS.md), pick a cluster, open its `_index.md`, then one 
 
 ## Status of the map
 
-All 25 object cards, four process cards and the change-impact index are written and verified against commit `70dcb3d` (2026-12-12). A UI rebuild in progress moves code out of `src/app.js`. Once it lands, `src/app.js` line numbers in cards are stale until re-verified: mark such a card `stale` instead of guessing a new line.
+All 25 object cards, four process cards and the change-impact index are written and verified against commit `70dcb3d` (2026-12-12). Read every `src/app.js:<line>` citation as "in `src/app.js` at `70dcb3d`" (`git show 70dcb3d:src/app.js`).
+
+A React UI rebuild is moving code out of `src/app.js`. The rendering section (`src/app.js:1152-1613` at `70dcb3d`) and the UI wiring (`src/app.js:1959-2378`) now live in `src/ui/*.jsx`. Logic calls `emit()` from `src/ui/store.js`, and the entry is `src/main.jsx` (`src/main.js` and `src/styles.css` are gone). Until the cards are re-verified after that commit, find the code by the function name a card mentions, not by line. Mark a card `stale` rather than guessing a new line.

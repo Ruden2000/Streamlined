@@ -20,7 +20,7 @@ Before a change, find the row and open those cards. Each card's **If you change 
 | offline cache, share sheet, push wake | [Web service worker](../objects/platforms/web-service-worker.md) | [Push subscription](../objects/transport/push-subscription.md) |
 | Android build or plugins | [Android shell](../objects/platforms/android-shell.md) | [Release version](../objects/platforms/release-version.md) |
 | the version or the release | [Release version](../objects/platforms/release-version.md) | |
-| the screen layout only | none of the above: rendering is `src/app.js:1152-1614` at `70dcb3d` | [Transfer record](../objects/transfer/transfer-record.md) for status labels |
+| the screen layout only | none of the above: the UI is in `src/ui/*.jsx` (it was `src/app.js:1152-1613` at `70dcb3d`) | [Transfer record](../objects/transfer/transfer-record.md) for status labels |
 
 Version skew: anything on the wire (messages, frames, key derivation, digits) runs on every platform at once. A change that ships to the web before the desktop and Android builds splits devices that are paired today.
 
