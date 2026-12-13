@@ -5,7 +5,7 @@ description: Six digits both devices show for a pair, built from the two identit
 cluster: pairing
 universe: live
 status: verified
-verified: 2026-12-12 @ c44975b
+verified: 2026-12-12 @ 7614d0c
 entity: src/crypto.js
 ---
 

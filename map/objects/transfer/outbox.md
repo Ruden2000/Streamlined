@@ -5,7 +5,7 @@ description: Files queued in memory while no confirmed device is online; alerts 
 cluster: transfer
 universe: live
 status: verified
-verified: 2026-12-12 @ c44975b
+verified: 2026-12-12 @ 7614d0c
 entity: src/app.js
 ---
 
@@ -19,11 +19,11 @@ A device resting in its tray helper, or a phone with the app closed, is exactly 
 
 ## Shape
 
-- Item: `{ id, file, ts, notified }`: `src/state.js:19`, `src/app.js:446`, `src/app.js:495`
-- Filled when there is no sendable target, so `currentTarget()` returns "" (`src/app.js:1148-1151`, `src/app.js:442-449`) or the target went unsendable (`src/app.js:490-498`)
+- Item: `{ id, file, to, ts, notified }`. `to` is the chosen device id, or `"*"` when nobody was sendable: `src/state.js:19`, `src/app.js:446`, `src/app.js:498`
+- Filled when there is no sendable target, so `currentTarget()` returns "" (`src/app.js:1152-1155`, `src/app.js:442-449`) or the target went unsendable (`src/app.js:493-502`)
 - One alert per batch, `queued: true`: `src/app.js:426-435`
-- Drained by `flushOutbox` once any device is sendable: `src/app.js:458-467`. That runs from `registerDevice` (`src/app.js:280`) and `onConfirmed` (`src/app.js:317`).
-- Drain sends every item to `"*"`, meaning every sendable device (`src/app.js:466`). Items do not record the device they were queued for (`src/app.js:446`, `src/app.js:495`).
+- Drained by `flushOutbox` once any device is sendable: `src/app.js:458-470`. That runs from `registerDevice` (`src/app.js:280`) and `onConfirmed` (`src/app.js:317`).
+- Drain: an item for `"*"` goes once anyone is sendable; an item for one device waits for that device and then goes only to it (`src/app.js:458-470`). The queued row names the device it waits for (`src/ui/rows.jsx:29`).
 - Memory only: lost on restart (`src/app.js:455-457`) and cleared on leave (`src/app.js:259`)
 
 ## Connected to
@@ -35,7 +35,7 @@ A device resting in its tray helper, or a phone with the app closed, is exactly 
 
 ## If you change this
 
-- **Hits:** the queued alert reaches the tray helper and push. Keeping a target per item means changing both push sites and the drain loop.
+- **Hits:** the queued alert reaches the tray helper and push. A new queue path must set `to`, or the drain never matches it.
 - **Does not hit:** storage. Nothing is persisted.
 
 ## Surfaces
@@ -47,4 +47,4 @@ A device resting in its tray helper, or a phone with the app closed, is exactly 
 
 ## See
 
-- Source: `src/app.js:420-467`
+- Source: `src/app.js:420-470`

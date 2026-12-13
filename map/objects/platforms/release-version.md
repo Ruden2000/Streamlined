@@ -5,7 +5,7 @@ description: The version string kept in four files in lockstep; the in-app updat
 cluster: platforms
 universe: live
 status: verified
-verified: 2026-12-12 @ c44975b
+verified: 2026-12-12 @ 7614d0c
 entity: src/config.js
 ---
 
@@ -22,10 +22,10 @@ Each shell reads its version from its own build file, but the in-app update chec
 - `APP_VERSION`: `src/config.js:10-12`
 - Lockstep copies: `package.json:4`, `src-tauri/tauri.conf.json:4`, `android/app/build.gradle:10-11` (`versionName`, plus `versionCode` raised every release)
 - Not bumped and not read at runtime: `package-lock.json:3` (says 1.1.0), `src-tauri/Cargo.toml:3` (0.1.0). The bundle takes its version from `tauri.conf.json`.
-- Update check: the GitHub Releases API (`src/config.js:19-23`, `src/app.js:1484-1510`). Apply: the web reloads, the desktop runs `run_update`, Android opens the release page (`src/app.js:1511-1527`, `src-tauri/src/lib.rs:171-193`).
+- Update check: the GitHub Releases API (`src/config.js:19-23`, `src/app.js:1488-1514`). Apply: the web reloads, the desktop runs `run_update`, Android opens the release page (`src/app.js:1515-1531`, `src-tauri/src/lib.rs:171-193`).
 - The desktop updater reads `releases/latest/download/latest.json` (`src-tauri/tauri.conf.json:58-59`)
-- Microsoft Store copies skip all of this (`src/app.js:1476-1482`, `src-tauri/src/lib.rs:162-170`)
-- Rollback lists earlier releases and opens their pages: `src/app.js:1537-1557`
+- Microsoft Store copies skip all of this (`src/app.js:1480-1486`, `src-tauri/src/lib.rs:162-170`)
+- Rollback lists earlier releases and opens their pages: `src/app.js:1541-1561`
 - Release trigger: `.github/workflows/release.yml:5`
 
 ## Connected to
@@ -38,7 +38,7 @@ Each shell reads its version from its own build file, but the in-app update chec
 ## If you change this
 
 - **Hits:** all four files at once, and the release notes in `release.yml`. CI must be green before the tag.
-- **Does not hit:** stored data. Nothing is keyed by version, except `sl:prevVersion` for rollback (`src/app.js:1528-1529`).
+- **Does not hit:** stored data. Nothing is keyed by version, except `sl:prevVersion` for rollback (`src/app.js:1532-1533`).
 
 ## Surfaces
 

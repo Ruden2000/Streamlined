@@ -5,7 +5,7 @@ description: "The JSON control messages devices exchange: hello, ping, offer, ac
 cluster: transport
 universe: live
 status: verified
-verified: 2026-12-12 @ c44975b
+verified: 2026-12-12 @ 7614d0c
 entity: src/app.js
 ---
 
@@ -15,7 +15,7 @@ The message protocol is the set of device-to-device control messages, switched o
 
 ## Why this shape
 
-Every message is a small JSON object with a `type`, so an older build ignores types it does not know and keeps working. Capabilities are negotiated in a reply rather than assumed: the receiver says `bin: 1` in `accept`, and only then does the sender use binary frames (`src/app.js:526-530`, `src/app.js:591`).
+Every message is a small JSON object with a `type`, so an older build ignores types it does not know and keeps working. Capabilities are negotiated in a reply rather than assumed: the receiver says `bin: 1` in `accept`, and only then does the sender use binary frames (`src/app.js:530-534`, `src/app.js:595`).
 
 ## Shape
 
@@ -26,16 +26,16 @@ Every message is stamped `_mid` (de-duplication) and `_from`, with `_to` for uni
 | `hello` | `device` | `src/app.js:144`, `src/app.js:233` | registers, replies `welcome`: `src/app.js:376-380` |
 | `welcome`, `ping` | `device` | `src/app.js:379`, `src/app.js:207` | `src/app.js:381-384` |
 | `bye` | `device.id` | `src/app.js:249` | removes from roster: `src/app.js:385-389` |
-| `offer` | `tid, fid, name, size, mime` | `src/app.js:517` | `src/app.js:679-694` |
-| `accept` | `tid, bin, resumeFrom` | `src/app.js:734-738` | `src/app.js:587-595` |
-| `decline` | `tid, reason?` | `src/app.js:683`, `src/app.js:757`, `src/app.js:815` | `src/app.js:596-604` |
-| `chunk` (leftover) | `tid, iv, ct, off, total` | `src/app.js:631` | `src/app.js:850-852` |
-| `complete` | `tid, name, size, mime` | `src/app.js:642` | `src/app.js:854-908` |
-| `received` | `tid` | `src/app.js:887` | `src/app.js:398` |
-| `clip` | `iv, ct` | `src/app.js:1263` | `src/app.js:1266-1277` |
-| `notify` | `name, size, mime, fromName, toIds, queued?` | `src/app.js:429-434`, `src/app.js:485-488` | `src/app.js:1294-1301` |
+| `offer` | `tid, fid, name, size, mime` | `src/app.js:521` | `src/app.js:683-698` |
+| `accept` | `tid, bin, resumeFrom` | `src/app.js:738-742` | `src/app.js:591-599` |
+| `decline` | `tid, reason?` | `src/app.js:687`, `src/app.js:761`, `src/app.js:819` | `src/app.js:600-608` |
+| `chunk` (leftover) | `tid, iv, ct, off, total` | `src/app.js:635` | `src/app.js:854-856` |
+| `complete` | `tid, name, size, mime` | `src/app.js:646` | `src/app.js:858-912` |
+| `received` | `tid` | `src/app.js:891` | `src/app.js:398` |
+| `clip` | `iv, ct` | `src/app.js:1267` | `src/app.js:1270-1281` |
+| `notify` | `name, size, mime, fromName, toIds, queued?` | `src/app.js:429-434`, `src/app.js:488-491` | `src/app.js:1298-1305` |
 
-`_from` on a JSON message is the sender's own claim: the transport passes it through without checking it against the link (`src/transport.js:37`, `src/transport.js:239`). Only binary frames carry the real link id (`src/transport.js:240`, `src/app.js:842-846`). `decline` does not check `_from` at all (`src/app.js:596-604`).
+On a WebRTC link, `_from` is overwritten with the data channel's peer id before delivery, so a room member cannot speak as another device (`src/transport.js:239`). Over the BroadcastChannel fallback it is still the sender's claim. `accept` and `decline` are honoured only from the device the file was offered to (`src/app.js:593`, `src/app.js:602`).
 
 ## Connected to
 

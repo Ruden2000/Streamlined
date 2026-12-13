@@ -5,7 +5,7 @@ description: Per-pair AES-GCM key from a throwaway ECDH exchange salted by the p
 cluster: pairing
 universe: live
 status: verified
-verified: 2026-12-12 @ c44975b
+verified: 2026-12-12 @ 7614d0c
 entity: src/crypto.js
 ---
 
@@ -34,7 +34,7 @@ The pairing code alone used to be the key: one static key for every session, ope
 
 ## If you change this
 
-- **Hits:** sending (`src/app.js:609`, `src/app.js:626`, `src/app.js:630`), receiving (`src/app.js:846`, `src/app.js:851`), and clips (`src/app.js:1260-1271`). Changing the salt or info means a device on the older build derives a different key, every chunk fails, and the receiver reports "Could not decrypt" (`src/app.js:818-825`). Ship every platform together. Covered by `test/session.test.js`.
+- **Hits:** sending (`src/app.js:613`, `src/app.js:630`, `src/app.js:634`), receiving (`src/app.js:850`, `src/app.js:855`), and clips (`src/app.js:1264-1275`). Changing the salt or info means a device on the older build derives a different key, every chunk fails, and the receiver reports "Could not decrypt" (`src/app.js:822-829`). Ship every platform together. Covered by `test/session.test.js`.
 - **Does not hit:** [Pair digits](pair-digits.md), which come from identities and do not move. History and copies are not touched, and neither is the Worker.
 
 ## Surfaces

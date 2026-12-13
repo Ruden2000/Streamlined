@@ -5,7 +5,7 @@ description: The paired devices of a network, kept across restarts with their pi
 cluster: pairing
 universe: live
 status: verified
-verified: 2026-12-12 @ c44975b
+verified: 2026-12-12 @ 7614d0c
 entity: src/app.js
 ---
 
@@ -23,7 +23,7 @@ Pairing is permanent until someone leaves, and a dropped link is not an unlink (
 - Restored as offline entries when a network starts: `src/app.js:361-369`, `src/app.js:181`
 - Presence: a `ping` every 4 s, with a peer marked Offline after 20 s of silence (`src/app.js:183`, `src/app.js:202-220`). There is a grace window after resume, because phones freeze timers in the background (`src/app.js:222-234`).
 - Cap: `MAX_DEVICES = 6`, self included (`src/state.js:6`, `src/app.js:271`, `src/app.js:282`). This matches the Worker, which refuses a seventh peer (`server/cloudflare/worker.js:16`, `server/cloudflare/worker.js:123`).
-- Removal: a peer's `bye` deletes its entry (`src/app.js:385-389`). Forget, offered on an offline device, deletes one entry (`src/app.js:1176-1182`, `src/ui/Devices.jsx:51`). Leaving the network deletes the whole key (`src/app.js:253`).
+- Removal: a peer's `bye` deletes its entry (`src/app.js:385-389`). Forget, offered on an offline device, deletes one entry (`src/app.js:1180-1186`, `src/ui/Devices.jsx:51`). Leaving the network deletes the whole key (`src/app.js:253`).
 - Sendable means `!me && !banned && online && verified`: `src/app.js:329`
 
 ## Connected to
@@ -31,7 +31,7 @@ Pairing is permanent until someone leaves, and a dropped link is not an unlink (
 - **owns:** the list of device records ([Device profile](device-profile.md) plus local flags)
 - **owned-by:** one network ([Pairing code and room](pairing-code-and-room.md))
 - **joins:** [Pair digits](pair-digits.md) (`pinnedIk`), [Outbox](../transfer/outbox.md) (drained when a device becomes sendable)
-- **looks-like-but-is-not:** `settings.trusted` (`src/app.js:672-675`). "Trust" means auto-accept from that device, while confirmed means the digits matched.
+- **looks-like-but-is-not:** `settings.trusted` (`src/app.js:676-679`). "Trust" means auto-accept from that device, while confirmed means the digits matched.
 
 ## If you change this
 

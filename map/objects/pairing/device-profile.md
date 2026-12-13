@@ -5,7 +5,7 @@ description: This device's id, name and type, sent to peers on every hello and p
 cluster: pairing
 universe: live
 status: verified
-verified: 2026-12-12 @ c44975b
+verified: 2026-12-12 @ 7614d0c
 entity: src/app.js
 ---
 
@@ -24,7 +24,7 @@ A peer writes its own profile, so the receiver copies only the fields a profile 
 - `banned` is deleted at load, so quarantine lasts one session: `src/app.js:22`
 - On the wire: `selfDevice()` adds `pk`, `ik` and `sig` once a network is up: `src/app.js:119-125`
 - On receipt: `registerDevice` whitelists `id, name, type, pk, ik, sig`, and an unknown `type` becomes `desktop`: `src/app.js:265-269`
-- The receiver's record adds `online, lastSeen, banned, me, sessionKey, verified, digits, digitsFor, pinnedIk, identityChanged, rejected, pendingClip`: `src/app.js:274-276`, `src/app.js:301-307`, `src/app.js:1270`. The comment at `src/state.js:17` lists only a few of these; the code is the full set.
+- The receiver's record adds `online, lastSeen, banned, me, sessionKey, verified, digits, digitsFor, pinnedIk, identityChanged, rejected, pendingClip`: `src/app.js:274-276`, `src/app.js:301-307`, `src/app.js:1274`. The comment at `src/state.js:17` lists only a few of these; the code is the full set.
 
 ## Connected to
 
@@ -35,7 +35,7 @@ A peer writes its own profile, so the receiver copies only the fields a profile 
 
 ## If you change this
 
-- **Hits:** a new profile field must also be added to the whitelist at `src/app.js:269`, or peers drop it. A name or type change triggers `saveRoster` (`src/app.js:279`). Changing the id format moves the Worker `join` id, roster entries, `settings.trusted` (`src/app.js:672-675`) and the tray helper's derived id together.
+- **Hits:** a new profile field must also be added to the whitelist at `src/app.js:269`, or peers drop it. A name or type change triggers `saveRoster` (`src/app.js:279`). Changing the id format moves the Worker `join` id, roster entries, `settings.trusted` (`src/app.js:676-679`) and the tray helper's derived id together.
 - **Does not hit:** [Device identity](device-identity.md), or the room id.
 
 ## Surfaces

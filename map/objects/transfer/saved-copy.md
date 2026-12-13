@@ -5,7 +5,7 @@ description: Re-downloadable received file in IndexedDB, encrypted with the netw
 cluster: transfer
 universe: live
 status: verified
-verified: 2026-12-12 @ c44975b
+verified: 2026-12-12 @ 7614d0c
 entity: src/store.js
 ---
 
@@ -15,15 +15,15 @@ A saved copy is a received file kept in IndexedDB so it can be previewed or down
 
 ## Why this shape
 
-IndexedDB stores binary natively, and its quota is a share of free disk, so the setting is the limit rather than the browser (`src/store.js:9-11`). Saving runs encrypt, write, mark, prune. In a batch, one file's prune used to delete another file's fresh copy before it was marked. Copy work is now serialized, and keys still being written are never pruned (`src/app.js:930-941`).
+IndexedDB stores binary natively, and its quota is a share of free disk, so the setting is the limit rather than the browser (`src/store.js:9-11`). Saving runs encrypt, write, mark, prune. In a batch, one file's prune used to delete another file's fresh copy before it was marked. Copy work is now serialized, and keys still being written are never pruned (`src/app.js:934-945`).
 
 ## Shape
 
 - Database `streamlined` v1, stores `copies` and `meta`: `src/store.js:15-35`
-- Key `<roomId>:<historyId>`, value `{ iv, ct, type }`: `src/app.js:928`, `src/app.js:943-959`
-- Not kept above 64 MiB; those files go to disk at arrival instead: `src/app.js:925-927`
-- Count cap `settings.downloadableCopies` (default 3, `src/state.js:28`), enforced by `pruneCopies`: `src/app.js:974-993`
-- Read back by `loadCopy`, which also reads pre-1.2 inline copies: `src/app.js:961-970`
+- Key `<roomId>:<historyId>`, value `{ iv, ct, type }`: `src/app.js:932`, `src/app.js:947-963`
+- Not kept above 64 MiB; those files go to disk at arrival instead: `src/app.js:929-931`
+- Count cap `settings.downloadableCopies` (default 3, `src/state.js:28`), enforced by `pruneCopies`: `src/app.js:978-997`
+- Read back by `loadCopy`, which also reads pre-1.2 inline copies: `src/app.js:965-974`
 
 ## Connected to
 
@@ -46,4 +46,4 @@ IndexedDB stores binary natively, and its quota is a share of free disk, so the 
 
 ## See
 
-- Source: `src/store.js`, `src/app.js:922-993`
+- Source: `src/store.js`, `src/app.js:926-997`

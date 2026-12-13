@@ -4,7 +4,7 @@ title: Pair a device
 description: Join a network by code, swap signed session keys, compare six digits once, and pin the peer
 universe: live
 status: verified
-verified: 2026-12-12 @ c44975b
+verified: 2026-12-12 @ 7614d0c
 consumes: ["../objects/pairing/pairing-code-and-room.md", "../objects/pairing/device-identity.md", "../objects/pairing/device-profile.md"]
 produces: ["../objects/pairing/session-key.md", "../objects/pairing/pair-digits.md", "../objects/pairing/roster.md"]
 ---
@@ -23,7 +23,7 @@ The obvious shortcut is to trust whoever knows the code. The code travels in lin
 
 ## Steps
 
-1. Get the code: `?join=` (asks before switching networks), typed, scanned, or the helper's room: `src/app.js:1839-1871`, `src/app.js:1997-2010`
+1. Get the code: `?join=` (asks before switching networks), typed, scanned, or the helper's room: `src/app.js:1843-1875`, `src/app.js:2001-2014`
 2. `startNetwork`: hash the room id, derive the [Network key](../objects/pairing/network-key.md), make the session keypair, load the identity once, sign: `src/app.js:160-176`
 3. Connect: fetch ICE servers, open the room socket, mesh with the peers already there: `src/app.js:177`, `src/transport.js:120-152`, `src/transport.js:197-228`
 4. Restore the roster as offline entries and start the 4 s heartbeat: `src/app.js:179-183`

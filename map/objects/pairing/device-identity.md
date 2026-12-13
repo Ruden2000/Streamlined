@@ -5,7 +5,7 @@ description: One ECDSA P-256 keypair per install that signs each session key; th
 cluster: pairing
 universe: live
 status: verified
-verified: 2026-12-12 @ c44975b
+verified: 2026-12-12 @ 7614d0c
 entity: src/crypto.js
 ---
 
