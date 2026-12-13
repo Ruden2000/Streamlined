@@ -173,6 +173,7 @@ async function startNetwork(code) {
   const sig = await Crypto.signSession(state.identity, code, state.device.id, pub);
   if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; } // clean up any prior network
   Transport.stop();
+  const pushReady = state.network ? resetPush() : Promise.resolve();
   state.network = { code, id, key, keys, pub, sig };
   await Transport.start(id);        // fetches ICE servers, then connects; peers greeted on link open
   await loadHistory();
@@ -192,9 +193,9 @@ async function startNetwork(code) {
     // window so only the minimal tray helper stays resident.
     retireIfHiddenBoot();
   } else if (detectShell() === "web") {
-    subscribePush();   // register this room for closed-app web-push (if already permitted)
+    pushReady.then(subscribePush);   // register this room for closed-app web-push (if already permitted)
   } else if (detectShell() === "capacitor") {
-    registerFcm();     // register this room for native Android FCM (if permitted + configured)
+    pushReady.then(registerFcm);     // register this room for native Android FCM (if permitted + configured)
   }
   emit();
   return true;
@@ -255,6 +256,10 @@ function leaveNetwork() {
   state.clip = { text: "", ts: 0, fromName: "" };
   renderClipView(false);
   Transport.stop();
+  resetPush();
+  state.pendingOffers.clear();
+  if (currentOffer) closeIncoming();
+  ui.dlboxes = [];
   state.network = null; state.devices.clear(); state.transfers.clear(); state.incoming.clear();
   state.outbox = []; state.partials.clear();
   state.history = []; state.incidents = [];
@@ -611,7 +616,7 @@ async function streamFile(rec) {
   const file = rec._buffer;
   if (!file) return;
   const total = file.size, key = keyForPeer(rec.to);   // per-pair session key
-  if (!key) throw new Error("No encryption key for " + rec.peer);
+  if (!key) { failTransfer(rec.id, rec.peer + " isn't confirmed on this device right now"); return; }
   let offset = rec.resumeFrom || 0, yielded = 0;
   rec.status = "sending";
   emit();   // the receiver accepted: flip the status cell once; progress after this is patched in place
@@ -1211,7 +1216,7 @@ async function setSetting(key, value) {
   if (key === "autoSave" && value) toast("good", "Auto-save on", "Received files go straight to your Downloads folder.");
   emit();
   if (key === "notifications") {
-    if (!value) { unsubscribePush(); return; }
+    if (!value) { resetPush(); return; }
     if (await requestNotifyPermission()) { subscribePush(); registerFcm(); }
     else toast("warn", "Notifications blocked", "Allow notifications in your browser or OS settings to receive file alerts.");
   }
@@ -1379,10 +1384,16 @@ async function subscribePush() {
 async function unsubscribePush() {
   if (!("serviceWorker" in navigator)) return;
   try {
-    const reg = await navigator.serviceWorker.ready;
-    const sub = await reg.pushManager.getSubscription();
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null;
     if (sub) await sub.unsubscribe();
   } catch { /* ignore */ }
+}
+async function resetPush() {
+  await unsubscribePush();
+  const PN = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications;
+  window.__slFcmToken = null;
+  if (PN) { try { await PN.unregister(); } catch { /* ignore */ } }
 }
 
 /* ---- FCM (native Android closed-app push) ----
