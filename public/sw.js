@@ -90,7 +90,7 @@ self.addEventListener("message", (e) => {
   if (e.data && e.data.type === "sl-room") {
     e.waitUntil(
       caches.open(META).then((c) =>
-        c.put("room", new Response(JSON.stringify({ room: e.data.room, base: e.data.base })))
+        c.put("room", new Response(JSON.stringify({ room: e.data.room, base: e.data.base, device: e.data.device })))
       )
     );
   }
@@ -112,7 +112,7 @@ self.addEventListener("push", (e) => {
     try {
       const meta = await roomMeta();
       if (meta && meta.room && meta.base) {
-        const r = await fetch(meta.base + "/last-notify?room=" + encodeURIComponent(meta.room));
+        const r = await fetch(meta.base + "/last-notify?room=" + encodeURIComponent(meta.room) + "&device=" + encodeURIComponent(meta.device || ""));
         if (r.ok) {
           const d = await r.json();
           if (d && d.name) {

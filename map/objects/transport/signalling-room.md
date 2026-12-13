@@ -15,7 +15,7 @@ The signalling room is the `SignalingRoom` Durable Object, one per room id. It i
 
 ## Why this shape
 
-The server holds as little as possible: a hashed room id, device ids, SDP and ICE in passing, and the last alert's file name for at most five minutes, handed over once (`server/cloudflare/worker.js:17-19`, `server/cloudflare/worker.js:67-78`). The desktop tray helper joins as a "listener", so it hears alerts without joining the WebRTC mesh or using a slot (`server/cloudflare/worker.js:89-97`).
+The server holds as little as possible: a hashed room id, device ids, SDP and ICE in passing, and the last alert's file name for at most five minutes, one copy per woken device, each handed over once (`server/cloudflare/worker.js:17-19`, `server/cloudflare/worker.js:67-78`). The desktop tray helper joins as a "listener", so it hears alerts without joining the WebRTC mesh or using a slot (`server/cloudflare/worker.js:89-97`).
 
 ## Shape
 

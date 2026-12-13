@@ -38,7 +38,7 @@ Each shell reads its version from its own build file, but the in-app update chec
 ## If you change this
 
 - **Hits:** all four files at once, and the release notes in `release.yml`. CI must be green before the tag.
-- **Does not hit:** stored data. Nothing is keyed by version, except `sl:prevVersion` for rollback (`src/app.js:1543-1544`).
+- **Does not hit:** stored data. Nothing is keyed by version.
 
 ## Surfaces
 

@@ -595,7 +595,8 @@ function failTransfer(tid, reason) {
 
 async function onAccept(msg) {
   const rec = state.transfers.get(msg.tid);
-  if (!rec || rec.dir !== "sent" || msg._from !== rec.to) return;
+  if (!rec) { Transport.send({ type: "decline", _to: msg._from, tid: msg.tid, reason: "That offer expired" }); return; }
+  if (rec.dir !== "sent" || msg._from !== rec.to) return;
   clearTimeout(rec._offerTimer);
   rec.bin = !!msg.bin;                                   // receiver understands binary frames
   rec.resumeFrom = Math.max(0, Math.min(msg.resumeFrom || 0, rec.size));
@@ -603,6 +604,14 @@ async function onAccept(msg) {
   await streamFile(rec);
 }
 function onDecline(msg) {
+  const inc = state.incoming.get(msg.tid);
+  if (inc && inc.meta.from === msg._from) {
+    clearReceiveWatchdog(msg.tid);
+    state.incoming.delete(msg.tid);
+    failTransfer(msg.tid, String(msg.reason || "The sender stopped"));
+    finishDownloadBox(msg.tid, "failed");
+    return;
+  }
   const rec = state.transfers.get(msg.tid);
   if (!rec || rec.dir !== "sent" || msg._from !== rec.to) return;
   // A reason means the receiver gave up mid-transfer: keep it retryable.
@@ -699,7 +708,7 @@ async function onOffer(msg) {
   // Only one prompt fits on screen. A second offer used to overwrite the first,
   // which then could never be accepted or declined - it just timed out on the
   // sender. Extra offers now wait their turn.
-  if (!currentOffer) showIncomingPrompt(meta);
+  showNextOffer();
 }
 // A sender that dies mid-transfer used to leave the receiver stuck at a
 // partial percentage forever, pinning every received chunk in memory. Each
@@ -1378,7 +1387,7 @@ async function subscribePush() {
       body: JSON.stringify({ deviceId: state.device.id, subscription: sub })
     });
     // tell the SW its room + worker base so the push handler can fetch the filename
-    if (reg.active) reg.active.postMessage({ type: "sl-room", room: state.network.id, base: httpBase });
+    if (reg.active) reg.active.postMessage({ type: "sl-room", room: state.network.id, base: httpBase, device: state.device.id });
   } catch (e) { console.warn("push subscribe failed", e); }
 }
 async function unsubscribePush() {
@@ -1525,7 +1534,6 @@ async function checkForUpdates(manual) {
 }
 function applyUpdate() {
   if (storeCopy || !state.update || !state.update.latest) return;
-  rememberPriorVersion(APP_VERSION);             // so we can offer rollback afterwards
   const shell = detectShell();
   if (shell === "web") {
     toast("info", "Updating", "Reloading to the latest version…");
@@ -1540,8 +1548,6 @@ function applyUpdate() {
   // Other native shells (Android): open the signed installer for the new release.
   window.open(state.update.url || ("https://github.com/" + UPDATE_CONFIG.repo + "/releases/latest"), "_blank");
 }
-function rememberPriorVersion(v) { try { localStorage.setItem("sl:prevVersion", v); } catch {} }
-function getPriorVersion() { try { return localStorage.getItem("sl:prevVersion"); } catch { return null; } }
 function updateRollbackUI() {
   if (storeCopy) return;
   ui.update.rollback = true;
@@ -1624,8 +1630,12 @@ function closeIncoming() {
   closeModal();
   currentOffer = null;
   ui.offer = null;
+  if (state.pendingOffers.size) setTimeout(showNextOffer, 250);
+}
+function showNextOffer() {
+  if (currentOffer || ui.modal === "rename") return;
   const next = state.pendingOffers.values().next();
-  if (!next.done) setTimeout(() => { if (!currentOffer) showIncomingPrompt(next.value); }, 250);
+  if (!next.done) showIncomingPrompt(next.value);
 }
 
 /* ---- theme ---- */
@@ -1641,6 +1651,7 @@ function applyTheme(theme) {
 /* ---- file selection ---- */
 let _renameResolve = null;
 function promptRename(file) {
+  if (currentOffer) return Promise.resolve(null);
   return new Promise((resolve) => {
     _renameResolve = resolve;
     ui.rename = { sub: '"' + file.name + '" looks like a default name. Give it a clearer one? (optional)', value: file.name };
@@ -1651,6 +1662,7 @@ function settleRename(value) {
   closeModal();
   const r = _renameResolve; _renameResolve = null;
   if (r) r(value);
+  showNextOffer();
 }
 function withName(f, name) { return new File([f], name, { type: f.type, lastModified: f.lastModified }); }
 
@@ -2038,5 +2050,6 @@ export {
   setClipLocal, openLink, toggleTheme, setActiveTab,
   openLinkModal, startPairing, setSeg, createFreshCode, doJoin, copyCode, beginScan, startScan, stopScan,
   answerOffer, settleRename, closeModal, dismissModal, closeTabNotice, dismissDownloadBox,
-  checkForUpdates, applyUpdate, openRollbackList, setStartup, answerStartup
+  checkForUpdates, applyUpdate, openRollbackList, setStartup, answerStartup,
+  handleMessage, Transport, promptRename
 };

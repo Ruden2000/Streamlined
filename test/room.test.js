@@ -48,14 +48,24 @@ describe("signalling room limits", () => {
     const { room, store, join } = makeRoom();
     const a = await join("phone");
     const helper = await join("desk#helper", "listener");
-    let puts = 0;
-    const realPut = room.state.storage.put;
-    room.state.storage.put = async (k, v) => { puts++; return realPut(k, v); };
+    const notes = [];
+    room._pushToSubs = async (sender, live, note) => { notes.push(note); };
     for (let i = 0; i < 5; i++) {
       await room.webSocketMessage(a, JSON.stringify({ type: "notify", name: "f" + i + ".jpg", fromName: "Phone" }));
     }
-    expect(helper.sent.filter((m) => m.type === "notify")).toHaveLength(5);   // live fanout untouched
-    expect(puts).toBe(1);                                                    // one push round
-    expect(store.get("lastNotify").name).toBe("f0.jpg");
+    expect(helper.sent.filter((m) => m.type === "notify")).toHaveLength(5);
+    expect(notes.map((n) => n.name)).toEqual(["f0.jpg"]);
+  });
+
+  it("hands each woken device its own copy of the file name, once", async () => {
+    const { room, store } = makeRoom();
+    const note = { name: "trip.jpg", fromName: "Laptop", ts: Date.now() };
+    store.set("notify:ipad", note);
+    store.set("notify:iphone", note);
+    const read = async (device) => (await room.fetch(new Request("https://w/last-notify?room=r&device=" + device))).json();
+    expect((await read("ipad")).name).toBe("trip.jpg");
+    expect((await read("iphone")).name).toBe("trip.jpg");
+    expect(await read("ipad")).toEqual({});
+    expect(store.size).toBe(0);
   });
 });

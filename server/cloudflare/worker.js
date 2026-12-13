@@ -71,8 +71,9 @@ export class SignalingRoom {
     // ignored entirely if nothing collected it within NOTIFY_TTL_MS. File
     // contents never reach here at all.
     if (url.pathname === "/last-notify" && request.method === "GET") {
-      const last = await this.state.storage.get("lastNotify");
-      await this.state.storage.delete("lastNotify");           // one-shot
+      const key = "notify:" + (url.searchParams.get("device") || "");
+      const last = await this.state.storage.get(key);
+      await this.state.storage.delete(key);
       if (!last || Date.now() - (last.ts || 0) > NOTIFY_TTL_MS) return json({});
       return json(last);
     }
@@ -145,16 +146,15 @@ export class SignalingRoom {
       const now = Date.now();
       if (now - (att.lastPush || 0) < PUSH_GAP_MS) return;
       ws.serializeAttachment({ ...att, lastPush: now });
-      await this.state.storage.put("lastNotify", { name: m.name, fromName: m.fromName, ts: now });
       const live = this._ids(att.id);
-      await this._pushToSubs(att.id, live);
+      await this._pushToSubs(att.id, live, { name: m.name, fromName: m.fromName, ts: now });
       await this._pushToFcm(att.id, live, m);
     }
   }
 
   // Send a payloadless Web Push to every subscribed device except the sender
   // and devices already live on a socket (they got the in-band notify).
-  async _pushToSubs(senderId, liveIds) {
+  async _pushToSubs(senderId, liveIds, note) {
     if (!this.env.VAPID_PRIVATE || !this.env.VAPID_PUBLIC) return;
     const live = new Set([senderId, ...liveIds]);
     const rows = this.state.storage.sql.exec("SELECT endpoint, device_id, sub FROM subs").toArray();
@@ -164,6 +164,7 @@ export class SignalingRoom {
       let sub;
       try { sub = JSON.parse(row.sub); } catch { continue; }
       try {
+        await this.state.storage.put("notify:" + row.device_id, note);
         const jwt = await buildVapidJwt(this.env.VAPID_PRIVATE, audienceFor(sub.endpoint), subject);
         const res = await fetch(sub.endpoint, {
           method: "POST",

@@ -15,7 +15,7 @@ A push subscription is a row in the room Durable Object's SQLite: `subs` for Web
 
 ## Why this shape
 
-A Web Push carries no payload, so nothing about the file sits in the push service. The woken service worker fetches the name once from `/last-notify`. Devices already live on a socket are skipped, because they got the in-band `notify`. Dead endpoints delete themselves when the push service answers 404 or 410.
+A Web Push carries no payload, so nothing about the file sits in the push service. Each woken service worker fetches its own copy of the name once from `/last-notify`, by device id. Devices already live on a socket are skipped, because they got the in-band `notify`. Dead endpoints delete themselves when the push service answers 404 or 410.
 
 ## Shape
 

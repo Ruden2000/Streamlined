@@ -1,0 +1,86 @@
+import { describe, it, expect, beforeAll, beforeEach } from "vitest";
+
+let app;
+const sent = [];
+
+beforeAll(async () => {
+  globalThis.document = { readyState: "loading", addEventListener() {} };
+  app = await import("../src/app.js");
+  app.state.device = { id: "me", name: "Me", type: "desktop" };
+  app.Transport.active = { send: (m) => sent.push(m), notifyAll() {}, sendRaw: () => false, bufferedAmount: () => 0, isLive: () => true };
+});
+
+beforeEach(() => {
+  sent.length = 0;
+  app.state.devices.clear();
+  app.state.transfers.clear();
+  app.state.incoming.clear();
+  app.state.pendingOffers.clear();
+  app.state.settings.autoAccept = false;
+  app.state.settings.trusted = [];
+  app.ui.modal = null;
+});
+
+const offer = (from, tid) => ({ type: "offer", _from: from, tid, name: "a.txt", size: 3, mime: "text/plain" });
+
+describe("receiving offers", () => {
+  it("declines a file from a device that has not been confirmed", async () => {
+    app.state.devices.set("x", { id: "x", name: "X", verified: false });
+    await app.handleMessage(offer("x", "t1"));
+    expect(sent).toEqual([expect.objectContaining({ type: "decline", _to: "x", tid: "t1" })]);
+    expect(app.state.pendingOffers.size).toBe(0);
+  });
+
+  it("does not let an incoming file replace an open rename prompt", async () => {
+    app.state.devices.set("v", { id: "v", name: "V", verified: true });
+    let named;
+    app.promptRename(new File(["x"], "IMG_1.jpg")).then((n) => { named = n; });
+    await app.handleMessage(offer("v", "t2"));
+    expect(app.ui.modal).toBe("rename");
+    app.settleRename("trip.jpg");
+    await Promise.resolve();
+    expect(named).toBe("trip.jpg");
+    expect(app.ui.modal).toBe("incoming");
+    app.answerOffer(false);
+  });
+
+  it("skips the rename prompt while an incoming file is on screen", async () => {
+    app.state.devices.set("v", { id: "v", name: "V", verified: true });
+    await app.handleMessage(offer("v", "t3"));
+    expect(app.ui.modal).toBe("incoming");
+    expect(await app.promptRename(new File(["x"], "IMG_2.jpg"))).toBe(null);
+    expect(app.ui.modal).toBe("incoming");
+    app.answerOffer(false);
+  });
+});
+
+describe("answers to a sent file", () => {
+  const sending = (to) => app.state.transfers.set("s1", { id: "s1", dir: "sent", to, name: "a.txt", size: 3, status: "awaiting", _buffer: new File(["abc"], "a.txt") });
+
+  it("ignores an accept from a device the file was not meant for", async () => {
+    sending("a");
+    await app.handleMessage({ type: "accept", _from: "b", tid: "s1" });
+    expect(app.state.transfers.get("s1").status).toBe("awaiting");
+  });
+
+  it("ignores a decline from a device the file was not meant for", async () => {
+    sending("a");
+    await app.handleMessage({ type: "decline", _from: "b", tid: "s1" });
+    expect(app.state.transfers.get("s1").status).toBe("awaiting");
+  });
+
+  it("tells the receiver at once when it accepts an offer that no longer exists", async () => {
+    await app.handleMessage({ type: "accept", _from: "b", tid: "gone" });
+    expect(sent).toEqual([expect.objectContaining({ type: "decline", _to: "b", tid: "gone", reason: expect.any(String) })]);
+  });
+
+  it("drops a download when its own sender says the offer expired", async () => {
+    app.state.incoming.set("r1", { meta: { tid: "r1", from: "a" }, pending: [] });
+    app.state.transfers.set("r1", { id: "r1", dir: "received", from: "a", status: "receiving" });
+    await app.handleMessage({ type: "decline", _from: "b", tid: "r1", reason: "x" });
+    expect(app.state.incoming.has("r1")).toBe(true);
+    await app.handleMessage({ type: "decline", _from: "a", tid: "r1", reason: "That offer expired" });
+    expect(app.state.incoming.has("r1")).toBe(false);
+    expect(app.state.transfers.get("r1").status).toBe("failed");
+  });
+});

@@ -28,7 +28,7 @@ The devices that most need the alert have no peer link. That is why it must also
 3. Live peers: de-duplicated by `_mid`. A toast if not the target, an OS notification if in the background: `src/transport.js:38-49`, `src/app.js:1303-1330`
 4. Worker: sends to every other socket including listeners: `server/cloudflare/worker.js:131-141`
 5. Tray helper: a native notification if no window is open: `src-tauri/src/lib.rs:73-90`
-6. Throttle 2 s per socket, store `lastNotify`, push to non-live rows: `server/cloudflare/worker.js:145-151`
+6. Throttle 2 s per socket, push to non-live rows, storing `notify:<device>` for each: `server/cloudflare/worker.js:145-151`
 7. Web Push, empty, VAPID-signed. The service worker fetches `/last-notify` and shows the name: `server/cloudflare/worker.js:157-177`, `public/sw.js:107-127`
 8. FCM with the name in the body (dormant without `google-services.json`): `server/cloudflare/worker.js:181-203`
 
