@@ -1,15 +1,15 @@
 /* ====================================================================
-   app.js — networking, transfer, history, rendering, and UI wiring.
+   app.js — networking, transfer, history, and the actions the UI calls.
    Messages travel over transport.js (WebRTC DataChannels, the signalling
    Worker as relay, BroadcastChannel between tabs of one browser).
    ==================================================================== */
-import { $, $$, el, fmtBytes, fmtTime, fmtDuration, uid, escapeHtml, linkify, isGenericName, numberedName, bytesToB64, b64ToBytes } from "./util.js";
+import { el, fmtBytes, fmtDuration, uid, isGenericName, numberedName, bytesToB64, b64ToBytes } from "./util.js";
 import { state, MAX_DEVICES, CHUNK } from "./state.js";
-import { QR } from "./qr.js";
 import { Crypto } from "./crypto.js";
 import { Scanner } from "./scanner.js";
 import { createTransport } from "./transport.js";
-import { CONFIG, fetchIceServers, APP_VERSION, UPDATE_CONFIG, VAPID_PUBLIC, SITE_URL } from "./config.js";
+import { CONFIG, fetchIceServers, APP_VERSION, UPDATE_CONFIG, VAPID_PUBLIC } from "./config.js";
+import { ui, emit } from "./ui/store.js";
 import { Store } from "./store.js";
 import { codeFromScan, cameraAvailable, makeQrReader } from "./scan.js";
 
@@ -94,7 +94,7 @@ const Transport = {
       onBinary: onBinaryFrame,
       onOpen: onPeerOpen,
       onClose: onPeerClose,
-      onLive: (live) => { renderNetPill(); if (live) onResume(); }
+      onLive: (live) => { emit(); if (live) onResume(); }
     });
     this.active.start();
   },
@@ -143,12 +143,12 @@ function onPeerOpen(peerId) {
   const dev = selfDevice();
   if (peerId) Transport.send({ type: "hello", _to: peerId, device: dev });
   else Transport.send({ type: "hello", device: dev });
-  if (peerId) Transport.route(peerId).then((r) => { if (r) { peerRoute.set(peerId, r); renderDevices(); renderTransfers(); } });
+  if (peerId) Transport.route(peerId).then((r) => { if (r) { peerRoute.set(peerId, r); emit(); } });
 }
 function onPeerClose(peerId) {
   // link dropped ≠ unlinked: keep the device in the roster, just mark Offline
   const d = state.devices.get(peerId);
-  if (d && !d.me) { d.online = false; renderDevices(); renderTargets(); }
+  if (d && !d.me) { d.online = false; emit(); }
 }
 
 /* ====================================================================
@@ -160,7 +160,7 @@ function randomCode() { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; return Arr
 async function startNetwork(code) {
   if (!Crypto.ok) { toast("danger", "Encryption unavailable", "Run via http://localhost — see README."); return false; }
   code = code.toUpperCase();
-  if (state.network && state.network.code === code) { renderAll(); return true; } // already on it
+  if (state.network && state.network.code === code) { emit(); return true; } // already on it
   const id = (await Crypto.sha256hex("streamlined:" + code)).slice(0, 16);
   const key = await Crypto.deriveKey(code);           // history scrambling only: the code sits in localStorage beside it
   // Throwaway keypair for this session. Peers swap public halves on greeting
@@ -196,7 +196,7 @@ async function startNetwork(code) {
   } else if (detectShell() === "capacitor") {
     registerFcm();     // register this room for native Android FCM (if permitted + configured)
   }
-  renderAll();
+  emit();
   return true;
 }
 const PRESENCE_TIMEOUT_MS = 20000;   // ~5 missed pings before a peer reads Offline
@@ -208,7 +208,7 @@ function sendPing() {
 }
 function heartbeat() {
   if (!state.network) return;
-  renderNetPill();     // reflect the live socket state as it changes
+  emit();     // reflect the live socket state as it changes
   sendPing();
   const now = Date.now();
   if (now < graceUntil) return;      // just woke up — peers haven't had a chance to answer yet
@@ -216,7 +216,7 @@ function heartbeat() {
   // silent peers go Offline but STAY in the roster — pairing is permanent
   // until the user leaves the network or removes the app.
   for (const [, d] of state.devices) { if (!d.me && d.online && now - d.lastSeen > PRESENCE_TIMEOUT_MS) { d.online = false; changed = true; } }
-  if (changed) { renderDevices(); renderTargets(); }
+  if (changed) { emit(); }
 }
 
 /* Phones freeze JS timers while the app is backgrounded, so neither side sends
@@ -228,7 +228,7 @@ function onResume() {
   // The socket is usually dead after the OS suspends the app; reconnect first,
   // otherwise these announcements go into a closed connection.
   Transport.resume();
-  renderNetPill();
+  emit();
   sendPing();
   Transport.send({ type: "hello", device: selfDevice() });
 }
@@ -253,13 +253,12 @@ function leaveNetwork() {
     if (state.network) localStorage.removeItem(rosterKey(state.network.id));   // manual unlink forgets the roster
   } catch { /* ignore */ }
   state.clip = { text: "", ts: 0, fromName: "" };
-  $("#clipInput").value = "";
   renderClipView(false);
   Transport.stop();
   state.network = null; state.devices.clear(); state.transfers.clear(); state.incoming.clear();
   state.outbox = []; state.partials.clear();
   state.history = []; state.incidents = [];
-  renderAll();
+  emit();
   toast("good", "Left network", "This device is no longer linked.");
 }
 
@@ -267,7 +266,7 @@ function registerDevice(d) {
   if (!d || d.id === state.device.id) return;
   // A peer writes its own profile, so take only the fields a profile has: a spread
   // let it set our local flags (verified, me, pinnedIk...) on itself.
-  d = { id: d.id, name: d.name, type: Object.hasOwn(DEVICE_ICONS, d.type) ? d.type : "desktop", pk: d.pk, ik: d.ik, sig: d.sig };
+  d = { id: d.id, name: d.name, type: DEVICE_TYPES.includes(d.type) ? d.type : "desktop", pk: d.pk, ik: d.ik, sig: d.sig };
   const known = state.devices.has(d.id);
   if (!known && countActive() >= MAX_DEVICES) { return; } // network full — ignore
   const prev = state.devices.get(d.id) || {};
@@ -278,7 +277,7 @@ function registerDevice(d) {
   state.devices.set(d.id, next);
   if (d.pk && prev.pk !== d.pk) establishSession(d.id, d);
   if (!known || prev.name !== d.name || prev.type !== d.type) saveRoster();
-  if (!known || !wasOnline || d.pk !== prev.pk) { renderDevices(); renderTargets(); flushOutbox(); }
+  if (!known || !wasOnline || d.pk !== prev.pk) { emit(); flushOutbox(); }
 }
 function countActive() { return state.devices.size; }
 
@@ -308,7 +307,7 @@ async function establishSession(peerId, peer) {
     d.identityChanged = !d.rejected && !!d.pinnedIk && d.pinnedIk !== peer.ik;
     if (d.identityChanged) toast("danger", "Device identity changed",
       d.name + " is presenting a different identity. Nothing transfers until you compare the code on both devices again.");
-    renderDevices(); renderTargets();
+    emit();
     if (d.verified) onConfirmed(d);
   } catch (e) { console.warn("session key exchange failed", e); }
 }
@@ -335,7 +334,7 @@ function confirmPair(peerId, match) {
   if (!d || !d.digitsFor) return;
   if (match) {
     Object.assign(d, { pinnedIk: d.digitsFor, verified: !!d.sessionKey, identityChanged: false });
-    saveRoster(); renderDevices(); renderTargets();
+    saveRoster(); emit();
     if (d.verified) onConfirmed(d);
     toast("good", "Device confirmed", d.name + " can send and receive now.");
     return;
@@ -343,7 +342,7 @@ function confirmPair(peerId, match) {
   // Deleting the device didn't hold: its next ping re-added it and asked again.
   rejectedIdentities.add(d.digitsFor);
   Object.assign(d, { rejected: true, digits: null, verified: false, identityChanged: false });
-  renderDevices(); renderTargets();
+  emit();
   toast("danger", "Codes didn't match", "Something may be relaying the connection to " + d.name +
     ". Nothing will transfer with it. Restart the app to compare again, or link again from a code or QR you made yourself.");
 }
@@ -386,7 +385,7 @@ async function handleMessage(msg) {
     case "bye": {
       // an explicit "bye" means the device chose to leave — unlink it fully
       const dv = msg.device && state.devices.get(msg.device.id);
-      if (dv && !dv.me) { state.devices.delete(msg.device.id); saveRoster(); renderDevices(); renderTargets(); }
+      if (dv && !dv.me) { state.devices.delete(msg.device.id); saveRoster(); emit(); }
       break;
     }
     case "notify":      onNotify(msg); break;
@@ -407,7 +406,7 @@ function markBanned(deviceId) {
     state.device.banned = true;
     toast("danger", "Device quarantined", "This device attempted to send blocked content and is blocked from sending until the app restarts.");
   }
-  renderDevices(); renderTargets();
+  emit();
 }
 
 /* ====================================================================
@@ -439,17 +438,17 @@ async function sendSelected() {
   if (state.device.banned) { toast("danger", "Quarantined", "This device is blocked from sending."); return; }
   const files = state.selected.slice();
   if (!files.length) return;
-  const targetId = sendTarget;
+  const targetId = currentTarget();
   if (!targetId) {
     // no device online right now — queue locally and auto-send on reconnect
-    state.selected = []; renderSelected();
+    state.selected = []; emit();
     announceQueued(files, "*");
     for (const f of files) state.outbox.push({ id: uid(), file: f, ts: Date.now(), notified: true });
-    renderTransfers();
+    emit();
     toast("info", "Queued", files.length + " file" + (files.length > 1 ? "s are" : " is") + " waiting. Your other devices have been alerted — sending starts as soon as one opens Streamlined.");
     return;
   }
-  state.selected = []; renderSelected();
+  state.selected = []; emit();
   for (const file of files) await sendOneFile(file, targetId);
 }
 
@@ -462,7 +461,7 @@ function flushOutbox() {
   // re-queues each item and we churn (and spam toasts).
   if (![...state.devices.values()].some(canSendTo)) return;
   const items = state.outbox.splice(0);
-  renderTransfers();
+  emit();
   toast("good", "Device online", "Sending " + items.length + " queued file" + (items.length > 1 ? "s" : "") + "…");
   (async () => { for (const it of items) await sendOneFile(it.file, "*", { notified: !!it.notified }); })();
 }
@@ -494,7 +493,7 @@ async function sendOneFile(file, targetId, opts) {
     if (!alreadyAnnounced) announceQueued([file], targetId);
     // Re-queue instead of dropping the file on the floor.
     state.outbox.push({ id: uid(), file, ts: Date.now(), notified: true });
-    renderTransfers();
+    emit();
     toast("warn", "Waiting for a device", '"' + file.name + '" is queued. Your other devices have been alerted — it sends as soon as one opens Streamlined.');
     return;
   }
@@ -514,7 +513,7 @@ async function sendOneFile(file, targetId, opts) {
     // An offer nobody answers must not hang forever — time it out so the row
     // becomes retryable instead of a permanent ghost.
     rec._offerTimer = setTimeout(() => failTransfer(tid, "No response from " + rec.peer), OFFER_TIMEOUT_MS);
-    renderTransfers();
+    emit();
     Transport.send({ type: "offer", _to: to, tid, fid: fileId(file), name: rec.name, size: rec.size, mime: rec.type });
   }
 }
@@ -582,7 +581,7 @@ function failTransfer(tid, reason) {
   clearTimeout(rec._offerTimer); clearTimeout(rec._ackTimer);
   rec.status = "failed"; rec.confirming = false;
   rec.error = reason || "Transfer failed";
-  renderTransfers();
+  emit();
 }
 
 async function onAccept(msg) {
@@ -599,9 +598,9 @@ function onDecline(msg) {
   if (!rec) return;
   // A reason means the receiver gave up mid-transfer: keep it retryable.
   if (msg.reason && (rec.status === "sending" || rec.status === "awaiting")) { failTransfer(msg.tid, String(msg.reason)); return; }
-  rec.status = "declined"; renderTransfers();
+  rec.status = "declined"; emit();
   toast("warn", "Declined", '"' + rec.name + '" was declined by ' + rec.peer + ".");
-  setTimeout(() => { state.transfers.delete(msg.tid); renderTransfers(); }, 2500);
+  setTimeout(() => { state.transfers.delete(msg.tid); emit(); }, 2500);
 }
 
 async function streamFile(rec) {
@@ -611,7 +610,7 @@ async function streamFile(rec) {
   if (!key) throw new Error("No encryption key for " + rec.peer);
   let offset = rec.resumeFrom || 0, yielded = 0;
   rec.status = "sending";
-  renderTransfers();   // the receiver accepted: flip the status cell once; progress after this is patched in place
+  emit();   // the receiver accepted: flip the status cell once; progress after this is patched in place
   try {
     while (offset < total) {
       const slice = file.slice(offset, offset + CHUNK);
@@ -644,7 +643,7 @@ async function streamFile(rec) {
     // Not "Delivered" until the receiver has rebuilt and scanned it: a block or a
     // bad reassembly comes back as a decline. 1.5.0 receivers never answer, so
     // silence eventually counts as delivered.
-    rec.confirming = true; renderTransfers();
+    rec.confirming = true; emit();
     rec._ackTimer = setTimeout(() => markDelivered(rec.id), RECEIPT_WAIT_MS);
   } catch (e) {
     // keep _buffer so the row's Retry button can resend without re-picking
@@ -662,7 +661,7 @@ function markDelivered(tid) {
   clearTimeout(rec._ackTimer);
   // Leaves the live board at once; its history row flips in as "Delivered", keeping the route.
   rec.status = "done"; rec.progress = 100; rec._buffer = null;
-  state.transfers.delete(rec.id); renderTransfers();
+  state.transfers.delete(rec.id); emit();
   addHistory({ name: rec.name, size: rec.size, type: rec.type, dir: "sent", peer: rec.peer, status: "sent", scan: rec.scan, route: peerRoute.get(rec.to) });
   chime();
 }
@@ -674,7 +673,7 @@ function isTrusted(id) { return (state.settings.trusted || []).includes(id); }
 function setTrusted(id, on) {
   const list = state.settings.trusted || [];
   state.settings.trusted = on ? [...new Set([...list, id])] : list.filter((x) => x !== id);
-  saveSettings(); renderDevices();
+  saveSettings(); emit();
 }
 
 async function onOffer(msg) {
@@ -729,7 +728,7 @@ function acceptOffer(meta) {
     received: part ? part.received : 0
   });
   const rec = { id: meta.tid, name: meta.name, size: meta.size, type: meta.mime, dir: "received", peer: deviceName(meta.from), from: meta.from, ts: Date.now(), progress: 0, status: "receiving", scan: "clean" };
-  state.transfers.set(meta.tid, rec); renderTransfers();
+  state.transfers.set(meta.tid, rec); emit();
   showDownloadBox(rec);
   armReceiveWatchdog(meta.tid);
   Transport.send({
@@ -741,29 +740,19 @@ function acceptOffer(meta) {
 
 /* ---- floating, dismissible download progress box (one per incoming file) ---- */
 function showDownloadBox(rec) {
-  const box = el("div", "dlbox");
-  box.dataset.tid = rec.id;
-  box.innerHTML =
-    '<div class="dl-head"><span class="dl-name">' + escapeHtml(rec.name) + '</span>' +
-    '<button class="x-btn dl-x" aria-label="Dismiss download notification">' + X_ICON + '</button></div>' +
-    '<div class="bar"><i style="width:0%"></i></div>' +
-    '<div class="dl-sub">Receiving · <span class="dl-pct">0%</span></div>';
-  box.querySelector(".dl-x").onclick = () => box.remove();   // dismiss the box; the transfer continues
-  $("#dlboxes").appendChild(box);
+  ui.dlboxes = [...ui.dlboxes, { tid: rec.id, name: rec.name, status: "receiving" }];
+  emit();
+}
+function dismissDownloadBox(tid) {
+  ui.dlboxes = ui.dlboxes.filter((b) => b.tid !== tid);
+  emit();
 }
 function finishDownloadBox(tid, status) {
-  const box = document.querySelector('.dlbox[data-tid="' + CSS.escape(tid) + '"]');
+  const box = ui.dlboxes.find((b) => b.tid === tid);
   if (!box) return;
-  const bar = box.querySelector(".bar > i"), sub = box.querySelector(".dl-sub");
-  if (status === "done") {
-    if (bar) bar.style.width = "100%";
-    if (sub) sub.textContent = "Complete";
-    setTimeout(() => { box.style.opacity = "0"; box.style.transition = "opacity .3s"; setTimeout(() => box.remove(), 300); }, 2200);
-  } else {
-    if (bar) { bar.style.width = "100%"; bar.style.background = "var(--danger)"; }
-    if (sub) sub.textContent = status === "blocked" ? "Blocked by content safety" : "Failed";
-    setTimeout(() => box.remove(), 3500);
-  }
+  box.status = status;
+  emit();
+  setTimeout(() => dismissDownloadBox(tid), status === "done" ? 2500 : 3500);
 }
 function declineOffer(meta) { Transport.send({ type: "decline", _to: meta.from, tid: meta.tid }); }
 
@@ -885,20 +874,20 @@ async function onComplete(msg) {
   const fileForScan = new File([blob], msg.name, { type: msg.mime });
   const verdict = await Scanner.scan(fileForScan);
   if (!verdict.allowed) {
-    rec.status = "blocked"; rec.scan = "blocked"; renderTransfers();
+    rec.status = "blocked"; rec.scan = "blocked"; emit();
     finishDownloadBox(msg.tid, "blocked");
     logIncident(fileForScan, verdict, msg._from);
     markBanned(msg._from);
     tellSenderFailed(msg.tid, "Blocked by the receiving device's scanner");
     state.incoming.delete(msg.tid);
-    setTimeout(() => { state.transfers.delete(msg.tid); renderTransfers(); }, 3500);
+    setTimeout(() => { state.transfers.delete(msg.tid); emit(); }, 3500);
     return;
   }
 
   Transport.send({ type: "received", _to: msg._from, tid: msg.tid });
   // Leaves the live board at once; its history row flips in as "Arrived", keeping the route.
   rec.status = "done"; rec.progress = 100;
-  state.transfers.delete(msg.tid); renderTransfers();
+  state.transfers.delete(msg.tid); emit();
   finishDownloadBox(msg.tid, "done");
   // The file arrived intact; only the re-downloadable COPY is optional, so a
   // read failure must not sink the whole delivery.
@@ -910,7 +899,7 @@ async function onComplete(msg) {
   // happen (too large, folder gone), so the file is never left nowhere.
   if (state.settings.saveFolder && folderSaveAvailable()) {
     deliverFile(blob, msg.name).then((res) => {
-      if (res.path) { entry.savedPath = res.path; saveHistory(); renderHistory(); }
+      if (res.path) { entry.savedPath = res.path; saveHistory(); emit(); }
     });
   } else if (state.settings.autoSave) saveBlobToDisk(blob, msg.name);
   state.incoming.delete(msg.tid);
@@ -926,7 +915,7 @@ function addHistory(entry) {
   state.history.unshift(entry);
   pruneHistory();
   saveHistory();
-  renderHistory();
+  emit();
   return entry;
 }
 
@@ -962,7 +951,7 @@ async function saveCopyNow(id, blob) {
     const { iv, ct } = await Crypto.encryptRaw(state.network.key, bytes);
     await Store.put(key, { iv, ct, type: blob.type || "application/octet-stream" });
     const h = state.history.find((x) => x.id === id);
-    if (h) { h.hasCopy = true; saveHistory(); renderHistory(); }
+    if (h) { h.hasCopy = true; saveHistory(); emit(); }
     await pruneCopies();
     return true;
   } catch (e) { console.warn("could not keep a re-downloadable copy", e); return false; }
@@ -1019,7 +1008,7 @@ function logIncident(file, verdict, deviceId) {
   state.incidents.unshift(inc);
   if (state.incidents.length > 50) state.incidents.length = 50;
   saveHistory();
-  renderIncidents();
+  emit();
   setActiveTab("incidents");
   toast("danger", "Blocked: illegal content", file.name + " — transfer blocked, device quarantined, incident logged.");
 }
@@ -1030,34 +1019,19 @@ async function previewHistory(id) {
   if (!h || !hasCopy(h)) return;
   const blob = await loadCopy(h);
   if (!blob) { toast("warn", "Copy unavailable", "That file's stored copy is no longer available."); return; }
-  const body = $("#previewBody"); body.innerHTML = "";
-  $("#previewTitle").textContent = h.name;
   const t = h.type || "";
-  if (t.startsWith("image/")) {
-    _previewUrl = URL.createObjectURL(blob);
-    const img = el("img"); img.src = _previewUrl; img.alt = h.name; body.appendChild(img);
-  } else if (t.startsWith("video/")) {
-    _previewUrl = URL.createObjectURL(blob);
-    const v = el("video"); v.src = _previewUrl; v.controls = true; body.appendChild(v);
-  } else if (t.startsWith("audio/")) {
-    _previewUrl = URL.createObjectURL(blob);
-    const a = el("audio"); a.src = _previewUrl; a.controls = true; body.appendChild(a);
-  } else if (t === "application/pdf") {
-    _previewUrl = URL.createObjectURL(blob);
-    const f = el("iframe"); f.src = _previewUrl; f.title = "Preview of " + h.name; body.appendChild(f);
-  } else if (t.startsWith("text/") || /(json|xml|javascript|csv)/.test(t) || /\.(txt|md|csv|json|log|js|css|html?|xml)$/i.test(h.name)) {
-    const txt = await blob.text();
-    const pre = el("pre", "preview-text"); pre.textContent = txt.slice(0, 200000);   // cap huge files
-    body.appendChild(pre);
-  } else {
-    body.appendChild(el("div", "empty", "No preview available for this file type — use Download to open it."));
-  }
-  openModal($("#previewScrim"));
+  const kind = t.startsWith("image/") ? "image" : t.startsWith("video/") ? "video" : t.startsWith("audio/") ? "audio"
+    : t === "application/pdf" ? "pdf"
+    : (t.startsWith("text/") || /(json|xml|javascript|csv)/.test(t) || /\.(txt|md|csv|json|log|js|css|html?|xml)$/i.test(h.name)) ? "text" : "none";
+  if (_previewUrl) URL.revokeObjectURL(_previewUrl);
+  _previewUrl = kind === "text" || kind === "none" ? null : URL.createObjectURL(blob);
+  ui.preview = { title: h.name, kind, url: _previewUrl, text: kind === "text" ? (await blob.text()).slice(0, 200000) : "" };
+  openModal("preview");
 }
 function closePreview() {
-  closeModal($("#previewScrim"));
+  closeModal();
   if (_previewUrl) { URL.revokeObjectURL(_previewUrl); _previewUrl = null; }
-  $("#previewBody").innerHTML = "";
+  ui.preview = null;
 }
 
 // Hand a blob to the browser/OS as a download (used by auto-save and by the
@@ -1114,7 +1088,7 @@ async function chooseSaveFolder() {
     const dir = await tauriInvoke("pick_folder");
     if (!dir) return;                       // cancelled
     state.settings.saveFolder = dir;
-    saveSettings(); renderSettings();
+    saveSettings(); emit();
     toast("good", "Save folder set", "Received files will be written to " + dir + ".");
   } catch (e) { toast("danger", "Couldn't set folder", String(e)); }
 }
@@ -1144,473 +1118,123 @@ async function downloadHistory(id) {
   if (!blob) { toast("warn", "Copy unavailable", "That file's stored copy is no longer available."); return; }
   const res = await deliverFile(blob, h.name);
   if (res.where === "folder") {
-    h.savedPath = res.path; saveHistory(); renderHistory();
+    h.savedPath = res.path; saveHistory(); emit();
     toast("good", "Saved", h.name + " to " + state.settings.saveFolder);
   }
 }
 
-/* ====================================================================
-   RENDERING
-   ==================================================================== */
 function deviceName(id) { const d = state.devices.get(id); return d ? d.name : "Unknown device"; }
 
-const DEVICE_ICONS = {
-  desktop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
-  laptop:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>',
-  mobile:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg>',
-  tablet:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M11 18h2"/></svg>'
-};
-const fileExt = (n) => { const m = /\.([a-z0-9]+)$/i.exec(n || ""); return m ? m[1].slice(0, 4) : "?"; };
-const X_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
-// Board time: a clock for today, a short date for anything older.
-const clock = (ts) => {
-  if (!ts) return "";
-  const d = new Date(ts);
-  return new Date().toDateString() === d.toDateString()
-    ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })   // board time is 24-hour, like a departure board
-    : d.toLocaleDateString([], { month: "short", day: "numeric" });
-};
-const ROUTE_LABEL = { direct: "Direct", relay: "Relay", local: "This browser" };
-const ROUTE_TITLE = {
-  direct: "Straight from device to device",
-  relay: "Through the encrypted relay because a direct path wasn't possible. Still end-to-end encrypted.",
-  local: "Between tabs of this browser"
-};
-// Blank until getStats() reports a path; history from before routes were recorded stays blank too.
-const routeCell = (route) => ROUTE_LABEL[route]
-  ? '<span class="c-route" title="' + ROUTE_TITLE[route] + '">' + ROUTE_LABEL[route] + '</span>'
-  : '<span class="c-route"></span>';
-
-function renderAll() { renderNetPill(); renderDevices(); renderTargets(); renderSelected(); renderTransfers(); renderHistory(); renderIncidents(); renderSettings(); }
-
-function renderNetPill() {
-  const pill = $("#netPill"), label = $("#netLabel");
-  document.body.dataset.net = state.network ? "on" : "none";   // switches Overview between pairing and send/receive
-  if (!state.network) {
-    pill.classList.remove("online", "reconnecting");
-    label.textContent = "Not linked";
-    $("#leaveBtn").style.display = "none";
-    return;
-  }
-  $("#leaveBtn").style.display = "block";
-  // Remembering a network is not the same as being connected to one. Saying
-  // "Linked" while the socket is down is how a suspended phone could look fine
-  // and still be invisible to every other device.
-  const live = Transport.isLive();
-  pill.classList.toggle("online", live);
-  pill.classList.toggle("reconnecting", !live);
-  label.textContent = live ? "Linked · " + state.network.code : "Reconnecting · " + state.network.code;
-}
+const DEVICE_TYPES = ["desktop", "laptop", "mobile", "tablet"];
 
 function sortedDevices() {
   return [...state.devices.values()]
     .sort((a, b) => (b.me ? 1 : 0) - (a.me ? 1 : 0) || (b.online ? 1 : 0) - (a.online ? 1 : 0) || String(a.name).localeCompare(String(b.name)));
 }
 
-/* The band's line: every linked device is a station, this one marked
-   "You are here", plus an open slot to link the next one. */
-function renderLine() {
-  const ol = $("#lineStations"); ol.innerHTML = "";
-  const devs = state.network && state.devices.size ? sortedDevices() : [{ me: true, name: state.device.name }];
-  devs.forEach((d, i) => {
-    const off = !d.me && !d.online;
-    const li = el("li", "station" + (d.me ? " here" : "") + (off ? " off" : ""));
-    li.style.setProperty("--i", i);
-    li.innerHTML = '<span class="stop" aria-hidden="true"></span><span class="st-name">' + escapeHtml(d.name) + (off ? " (offline)" : "") + '</span>' +
-      (d.me ? '<span class="st-here">You are here</span>' : "");
-    ol.appendChild(li);
-  });
-  if (devs.length < MAX_DEVICES) {
-    const li = el("li", "station empty");
-    li.style.setProperty("--i", devs.length);
-    const b = el("button", "st-add", '<span class="stop" aria-hidden="true"></span><span class="st-label">' + (devs.length < 2 ? "Link a device" : "Add a device") + '</span>');
-    b.type = "button";
-    b.setAttribute("aria-label", devs.length < 2 ? "Link a device" : "Add a device");
-    b.onclick = openLinkModal;
-    li.appendChild(b); ol.appendChild(li);
-  }
-  $("#platformSelf").textContent = state.device.name;
+function isLive() { return Transport.isLive(); }
+
+let _progressTimer = 0;
+function queueProgress() {
+  if (!_progressTimer) _progressTimer = setTimeout(() => { _progressTimer = 0; emit(); }, 100);
 }
 
-function renderDevices() {
-  renderLine();
-  const list = $("#devicesList"); list.innerHTML = "";
-  $("#devCount").textContent = "(" + countActive() + "/" + MAX_DEVICES + ")";
-  if (!state.network) { list.appendChild(emptyState("link", "Not linked yet", "Create or enter a pairing code to start a network.")); return; }
-  for (const d of sortedDevices()) {
-    const off = !d.me && !d.online;
-    const row = el("div", "device" + (d.me ? " me" : "") + (d.banned ? " banned" : "") + (off ? " offline" : "") + (!d.me && isTrusted(d.id) ? " trusted" : ""));
-    // Online but not yet confirmed: nothing transfers until the digits are compared.
-    const confirming = !d.me && d.online && !d.verified && !!d.digits;
-    const status = d.banned ? "Quarantined" : d.me ? "This device"
-      : d.online && d.rejected ? "Codes didn't match"
-      : d.online && d.identityChanged ? "Identity changed"
-      : confirming ? "Compare code"
-      : d.online && !d.verified ? "Needs update"
-      : d.online ? "Online" : "Offline, still linked";
-    const route = !d.me && d.online && peerRoute.get(d.id) ? '<span title="' + ROUTE_TITLE[peerRoute.get(d.id)] + '">' + ROUTE_LABEL[peerRoute.get(d.id)] + '</span>' : "";
-    // Same six digits on both devices means nothing is sitting in between.
-    const sas = !d.me && d.online && d.digits
-      ? '<span class="sas" title="Both devices show these digits for this pair. If they differ, something is relaying your connection."><small>Code</small>' + escapeHtml(d.digits) + '</span>'
-      : "";
-    row.innerHTML =
-      '<div class="dv-ic">' + (DEVICE_ICONS[d.type] || DEVICE_ICONS.desktop) + '</div>' +
-      '<div class="dv-meta"><div class="dv-name">' + escapeHtml(d.name) + '</div>' +
-      '<div class="dv-sub"><span>' + status + '</span><span>' + escapeHtml(d.type.charAt(0).toUpperCase() + d.type.slice(1)) + '</span>' +
-      (!d.me && isTrusted(d.id) ? '<span>Trusted</span>' : "") + route + sas + '</div></div>';
-    if (confirming) {
-      const yes = el("button", "btn sm", "They match");
-      yes.title = "The same " + d.digits + " shows on " + d.name;
-      yes.onclick = () => confirmPair(d.id, true);
-      const no = el("button", "btn ghost sm", "They don't match");
-      no.onclick = () => confirmPair(d.id, false);
-      row.append(yes, no);
-    }
-    // Trusting one device is safer than switching auto-accept on for everyone.
-    else if (!d.me && !d.banned && !d.rejected) {
-      const on = isTrusted(d.id);
-      const t = el("button", "btn ghost sm", on ? "Trusted" : "Trust");
-      t.title = on ? "Stop auto-accepting files from " + d.name : "Auto-accept files from " + d.name + " without a prompt";
-      t.setAttribute("aria-pressed", on ? "true" : "false");
-      t.onclick = () => {
-        setTrusted(d.id, !on);
-        toast("good", on ? "Trust removed" : "Device trusted",
-          on ? "Files from " + d.name + " will ask first again." : "Files from " + d.name + " arrive without a prompt.");
-      };
-      row.appendChild(t);
-    }
-    // Permanent pairing needs an escape hatch: a device that's gone for good
-    // would otherwise sit in the roster forever, consuming one of the 6 slots.
-    if (off) {
-      const f = el("button", "btn ghost sm", "Forget");
-      f.title = "Remove " + d.name + " from this network";
-      f.onclick = () => {
-        state.devices.delete(d.id);
-        saveRoster(); renderDevices(); renderTargets();
-        toast("good", "Device forgotten", d.name + " was removed. It can pair again with the code.");
-      };
-      row.appendChild(f);
-    }
-    list.appendChild(row);
-  }
-}
-
-/* The send target is picked on a short line of stations (a radiogroup):
-   "" = nobody online (send queues), "*" = all online devices, else a device id. */
-let sendTarget = "";
-function renderTargets() {
-  const box = $("#targetPicker"); box.innerHTML = "";
+function targetOptions() {
   const others = [...state.devices.values()].filter(canSendTo);
   const opts = others.map((d) => ({ id: d.id, name: d.name }));
   if (others.length > 1) opts.unshift({ id: "*", name: "All devices" });
-  if (!opts.length) {
-    sendTarget = "";
-    const anyLinked = [...state.devices.values()].some((d) => !d.me);
-    const unconfirmed = [...state.devices.values()].some((d) => !d.me && d.online && !d.verified && !d.rejected);
-    box.appendChild(el("span", "pick-none",
-      unconfirmed ? "Compare the code on each device before sending. Files you send now wait."
-      : anyLinked ? "No devices online. Files you send now wait for one." : "No devices linked yet."));
-    if (unconfirmed) {
-      const go = el("button", "btn ghost sm", "Compare codes");
-      go.type = "button";
-      go.onclick = () => $('.tab[data-tab="devices"]').click();
-      box.appendChild(go);
-    }
-    return;
-  }
-  // keep a choice that still exists; otherwise fall back to the first stop
-  if (!opts.some((o) => o.id === sendTarget)) sendTarget = opts[0].id;
-  for (const o of opts) {
-    const on = o.id === sendTarget;
-    const b = el("button", "pick" + (o.id === "*" ? " all" : ""));
-    b.type = "button"; b.dataset.id = o.id;
-    b.setAttribute("role", "radio"); b.setAttribute("aria-checked", on ? "true" : "false");
-    b.tabIndex = on ? 0 : -1;   // roving tabindex: the group is one tab stop
-    b.innerHTML = '<span class="stop" aria-hidden="true"></span><span class="pick-name">' + escapeHtml(o.name) + '</span>';
-    b.onclick = () => { sendTarget = o.id; renderTargets(); };
-    box.appendChild(b);
-  }
+  return opts;
 }
-// radiogroup keys: arrows move the choice and focus together, wrapping at the ends
-function onPickerKey(e) {
-  const picks = $$("#targetPicker .pick");
-  const i = picks.findIndex((p) => p.dataset.id === sendTarget);
-  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-  if (!step || i < 0) return;
-  e.preventDefault();
-  sendTarget = picks[(i + step + picks.length) % picks.length].dataset.id;
-  renderTargets();
-  $('#targetPicker .pick[aria-checked="true"]').focus();
+function currentTarget() {
+  const opts = targetOptions();
+  return opts.some((o) => o.id === ui.sendTarget) ? ui.sendTarget : (opts[0] ? opts[0].id : "");
 }
-
-function renderSelected() {
-  const list = $("#selectedList"); list.innerHTML = "";
-  $("#sendRow").style.display = state.selected.length ? "flex" : "none";
-  state.selected.forEach((f, i) => {
-    const row = el("div", "file-row");
-    row.innerHTML =
-      '<div class="file-ic">' + escapeHtml(fileExt(f.name)) + '</div>' +
-      '<div class="file-meta"><div class="file-name">' + escapeHtml(f.name) + '</div>' +
-      '<div class="file-sub">' + fmtBytes(f.size) + '</div></div>';
-    const x = el("button", "x-btn", X_ICON); x.title = "Remove"; x.setAttribute("aria-label", "Remove " + f.name);
-    x.onclick = () => { state.selected.splice(i, 1); renderSelected(); };
-    row.appendChild(x); list.appendChild(row);
-  });
-}
-
-/* One line summarising everything in flight — the useful view when a batch or
-   an "all devices" send is running. */
-function renderAggregate() {
-  const row = $("#aggRow");
-  if (!row) return;
-  const live = [...state.transfers.values()].filter((t) => t.status === "sending" || t.status === "receiving");
-  if (live.length < 2) { row.style.display = "none"; return; }
-  let total = 0, done = 0, speed = 0;
-  for (const t of live) {
-    total += t.size || 0;
-    done += t.dir === "sent" ? (t.sent || 0) : Math.round(((t.progress || 0) / 100) * (t.size || 0));
-    speed += t.speed || 0;
-  }
-  const pct = total ? Math.round((done / total) * 100) : 0;
-  const eta = speed > 0 ? (total - done) / speed : 0;
-  row.style.display = "flex";
-  row.innerHTML =
-    '<span>' + live.length + ' transfers</span>' +
-    '<span class="agg-bar"><i style="width:' + pct + '%"></i></span>' +
-    '<span class="t-rate">' + pct + '%' + (speed > 0 ? ' · ' + escapeHtml(fmtBytes(speed)) + '/s' : '') +
-    (eta > 1 && isFinite(eta) ? ' · ' + escapeHtml(fmtDuration(eta)) + ' left' : '') + '</span>';
-}
-
-/* The board. Each transfer is one row: time, file, route, status. When a
-   row's status changes, only its status cell flips (the split-flap move). */
-const _lastStatus = new Map();
-function renderTransfers() {
-  const list = $("#transfersList");
-  renderAggregate();
-  if (!state.transfers.size && !state.outbox.length) {
-    _lastStatus.clear();
-    list.innerHTML = ""; list.appendChild(emptyState("list", "Nothing on the board", "Files you send or receive show up here while they travel."));
-    return;
-  }
-  list.innerHTML = '<div class="board-cols" aria-hidden="true"><span>Time</span><span>File</span><span>Route</span><span>Status</span></div>';
-  for (const q of state.outbox) {
-    const row = el("div", "transfer queued");
-    row.innerHTML =
-      '<span class="c-time">' + clock(q.ts) + '</span>' +
-      '<div class="c-file"><span class="t-name">' + escapeHtml(q.file.name) + '</span>' +
-      '<span class="t-sub">Waits until a device comes online (kept until this app closes) · ' + fmtBytes(q.file.size) + '</span></div>' +
-      '<span class="c-route"></span>' +
-      '<div class="c-status"><span class="flap">Queued</span></div>';
-    const acts = el("div", "t-actions");
-    const x = el("button", "btn ghost sm", "Remove"); x.setAttribute("aria-label", "Remove " + q.file.name + " from queue");
-    x.onclick = () => { state.outbox = state.outbox.filter((o) => o.id !== q.id); renderTransfers(); };
-    acts.appendChild(x); row.appendChild(acts);
-    list.appendChild(row);
-  }
-  for (const t of state.transfers.values()) {
-    const bad = t.status === "failed" || t.status === "error";
-    const live = t.status === "sending" || t.status === "receiving";
-    const statusTxt =
-      t.status === "done" ? (t.dir === "sent" ? "Delivered" : "Arrived")
-      : t.status === "blocked" ? "Blocked"
-      : t.status === "declined" ? "Declined"
-      : bad ? "Failed"
-      : t.status === "awaiting" ? "Waiting"
-      : t.confirming ? "Confirming"
-      : t.dir === "sent" ? "Sending" : "Receiving";
-    const sub = bad ? escapeHtml(t.error || "The transfer stopped.")
-      : t.status === "awaiting" ? "Waiting for " + escapeHtml(t.peer) + " to accept · " + fmtBytes(t.size)
-      : (t.dir === "sent" ? "To " : "From ") + escapeHtml(t.peer) + " · " + fmtBytes(t.size);
-    const route = peerRoute.get(t.dir === "sent" ? t.to : t.from);
-    const flip = _lastStatus.has(t.id) && _lastStatus.get(t.id) !== t.status;
-    _lastStatus.set(t.id, t.status);
-    const node = el("div", "transfer" + (bad ? " failed" : "") + (t.status === "blocked" ? " blocked" : "") + (t.status === "done" ? " done" : "") + (live ? " live" : ""));
-    node.dataset.tid = t.id;
-    node.innerHTML =
-      '<span class="c-time">' + clock(t.ts) + '</span>' +
-      '<div class="c-file"><span class="t-name">' + escapeHtml(t.name) + '</span><span class="t-sub">' + sub + '</span></div>' +
-      routeCell(route) +
-      '<div class="c-status"><span class="flap' + (flip ? " flip" : "") + '">' + statusTxt + '</span>' +
-      '<span class="t-pct">' + (live ? t.progress + "%" : "") + '</span><span class="t-rate">' + (live ? escapeHtml(rateText(t)) : "") + '</span></div>' +
-      '<div class="bar"><i style="width:' + (t.status === "blocked" || bad ? 100 : t.progress) + '%"></i></div>';
-    // A stalled or failed send is recoverable: resend it, or clear it away.
-    if (bad) {
-      const acts = el("div", "t-actions");
-      if (t.dir === "sent" && t._buffer) {
-        const r = el("button", "btn ghost sm", "Retry");
-        r.onclick = () => { const f = t._buffer, to = t.to; state.transfers.delete(t.id); renderTransfers(); sendOneFile(f, to); };
-        acts.appendChild(r);
-      }
-      const d = el("button", "btn ghost sm", "Dismiss");
-      d.onclick = () => { state.transfers.delete(t.id); renderTransfers(); };
-      acts.appendChild(d);
-      node.appendChild(acts);
-    }
-    list.appendChild(node);
-  }
-  for (const id of _lastStatus.keys()) if (!state.transfers.has(id)) _lastStatus.delete(id);
-}
-
-/* In-flight progress updates fire once per 16 KB chunk. Rebuilding the whole
-   list each time is thousands of DOM rebuilds for a large file, so coalesce
-   per-frame and patch only the affected row's bar + percentage in place.
-   Structural changes (add/remove/status) still call renderTransfers(). */
-let _progressRaf = 0;
-const _dirtyTransfers = new Set();
-function queueProgress(tid) {
-  _dirtyTransfers.add(tid);
-  if (_progressRaf) return;
-  _progressRaf = requestAnimationFrame(flushProgress);
-}
-function flushProgress() {
-  _progressRaf = 0;
-  const list = $("#transfersList");
-  let needFull = false;
-  for (const tid of _dirtyTransfers) {
-    const t = state.transfers.get(tid);
-    if (!t) continue;
-    const row = list.querySelector('.transfer[data-tid="' + CSS.escape(tid) + '"]');
-    if (!row) { needFull = true; continue; }   // row not built yet — fall back to a full render once
-    const bar = row.querySelector(".bar > i");
-    if (bar) bar.style.width = (t.status === "blocked" ? 100 : t.progress) + "%";
-    const pctEl = row.querySelector(".t-pct");
-    if (pctEl) pctEl.textContent = t.status === "blocked" ? "" : t.progress + "%";
-    // mirror progress into the floating download box, if it exists
-    const box = document.querySelector('.dlbox[data-tid="' + CSS.escape(tid) + '"]');
-    if (box) {
-      const bbar = box.querySelector(".bar > i");
-      if (bbar) bbar.style.width = t.progress + "%";
-      const bpct = box.querySelector(".dl-pct");
-      if (bpct) bpct.textContent = t.progress + "%";
-    }
-    const rateEl = row.querySelector(".t-rate");
-    if (rateEl) rateEl.textContent = rateText(t);
-  }
-  renderAggregate();
-  _dirtyTransfers.clear();
-  if (needFull) renderTransfers();
-}
-
-/* Finished transfers use the board's own grid (time, file, route, status).
-   An entry flips the first time it is drawn after the initial render, so the
-   arrival itself is the flip; entries already there at launch stay still. */
-const _seenHist = new Set();
-let _histPrimed = false;
-function buildHistRow(h) {
-  const row = el("div", "transfer done hist-row");
-  const flip = _histPrimed && !_seenHist.has(h.id);
-  _seenHist.add(h.id);
-  // Scanning stays low-key: only an unscanned file is worth a word.
-  const scan = h.scan === "unscanned" ? " · not scanned" : "";
-  row.innerHTML =
-    '<span class="c-time" title="' + escapeHtml(new Date(h.ts).toLocaleString()) + '">' + clock(h.ts) + '</span>' +
-    '<div class="c-file"><span class="t-name">' + escapeHtml(h.name) + '</span>' +
-    '<span class="t-sub">' + (h.dir === "sent" ? "To " : "From ") + escapeHtml(h.peer) + " · " + fmtBytes(h.size) + scan + '</span></div>' +
-    routeCell(h.route) +
-    '<div class="c-status"><span class="flap' + (flip ? " flip" : "") + '">' + (h.dir === "sent" ? "Delivered" : "Arrived") + '</span></div>';
-  const acts = el("div", "t-actions");
-  // Already on disk: offer to open it or show it where it landed.
-  if (h.savedPath && folderSaveAvailable()) {
-    const o = el("button", "btn ghost sm", "Open"); o.title = h.savedPath;
-    o.onclick = () => openSaved(h.savedPath); acts.appendChild(o);
-    const sh = el("button", "btn ghost sm", "Show"); sh.title = "Show in folder";
-    sh.onclick = () => revealSaved(h.savedPath); acts.appendChild(sh);
-  }
-  if (hasCopy(h)) {
-    const v = el("button", "btn ghost sm", "View"); v.onclick = () => previewHistory(h.id); acts.appendChild(v);
-    const b = el("button", "btn ghost sm", "Download"); b.onclick = () => downloadHistory(h.id); acts.appendChild(b);
-  }
-  if (acts.childElementCount) row.appendChild(acts);
-  return row;
-}
+function chooseTarget(id) { ui.sendTarget = id; emit(); }
 
 const DAY_MS = 24 * 3600 * 1000;
-const RECENT_MAX = 8;   // newest-first cap for the main-panel list
+const RECENT_MAX = 8;
 
-let histQuery = "";
-function matchesQuery(h) {
-  if (!histQuery) return true;
-  const q = histQuery.toLowerCase();
-  return String(h.name || "").toLowerCase().includes(q) || String(h.peer || "").toLowerCase().includes(q);
-}
-
-function renderHistory() {
-  $("#dlCountLabel").textContent = state.settings.downloadableCopies;
+function historyView() {
   const now = Date.now();
+  const q = ui.histQuery.toLowerCase();
   const recent = state.history.filter((h) => now - h.ts < DAY_MS);
-  // History tab gets everything older than 24h, plus recent overflow past the
-  // cap. Searching looks across the whole history, not just the older slice.
-  const older = (histQuery
-    ? state.history.filter(matchesQuery)
-    : state.history.filter((h) => now - h.ts >= DAY_MS).concat(recent.slice(RECENT_MAX)));
+  const older = q
+    ? state.history.filter((h) => String(h.name || "").toLowerCase().includes(q) || String(h.peer || "").toLowerCase().includes(q))
+    : state.history.filter((h) => now - h.ts >= DAY_MS).concat(recent.slice(RECENT_MAX));
+  return { recent: recent.slice(0, RECENT_MAX), older };
+}
+function setHistQuery(q) { ui.histQuery = q.trim(); emit(); }
 
-  const recentList = $("#recentList"); recentList.innerHTML = "";
-  const recentShown = recent.slice(0, RECENT_MAX);
-  if (!recent.length) recentList.appendChild(el("div", "notice", "Nothing transferred in the past 24 hours."));
-  else for (const h of recentShown) recentList.appendChild(buildHistRow(h));
-  const recentDl = recentShown.filter(hasCopy);
-  $("#dlAllRecentBtn").style.display = recentDl.length > 1 ? "inline-flex" : "none";
-  $("#dlAllRecentBtn").onclick = () => downloadMany(recentShown);
+function toggleTrust(id) {
+  const d = state.devices.get(id);
+  if (!d) return;
+  const on = isTrusted(id);
+  setTrusted(id, !on);
+  toast("good", on ? "Trust removed" : "Device trusted",
+    on ? "Files from " + d.name + " will ask first again." : "Files from " + d.name + " arrive without a prompt.");
+}
+function forgetDevice(id) {
+  const d = state.devices.get(id);
+  if (!d) return;
+  state.devices.delete(id);
+  saveRoster(); emit();
+  toast("good", "Device forgotten", d.name + " was removed. It can pair again with the code.");
+}
 
-  const list = $("#historyList"); list.innerHTML = "";
-  const histDl = older.filter(hasCopy);
-  $("#dlAllHistBtn").style.display = histDl.length > 1 ? "inline-flex" : "none";
-  $("#dlAllHistBtn").onclick = () => downloadMany(older);
-  if (!older.length) {
-    list.appendChild(histQuery
-      ? emptyState("clock", "No matches", 'Nothing in history matches "' + histQuery + '".')
-      : emptyState("clock", "No older history", "Transfers older than 24 hours move here from the Overview board."));
-    _histPrimed = true;
-    return;
+function removeSelected(i) { state.selected.splice(i, 1); emit(); }
+function clearSelected() { state.selected = []; emit(); }
+function removeQueued(id) { state.outbox = state.outbox.filter((o) => o.id !== id); emit(); }
+function dismissTransfer(id) { state.transfers.delete(id); emit(); }
+function retryTransfer(id) {
+  const t = state.transfers.get(id);
+  if (!t || !t._buffer) return;
+  state.transfers.delete(id); emit();
+  sendOneFile(t._buffer, t.to);
+}
+
+function renameDevice(name) {
+  state.device.name = name.trim() || defaultDeviceName();
+  saveDevice();
+  if (state.network) Transport.send({ type: "ping", device: selfDevice() });
+  emit();
+}
+async function setSetting(key, value) {
+  state.settings[key] = value;
+  saveSettings();
+  if (key === "recentInMemory") pruneHistory();
+  if (key === "downloadableCopies") { pruneHistory(); pruneCopies(); }
+  if (key === "scanning" && !value) toast("warn", "Scanning disabled", "Outgoing files will not be checked. Not recommended.");
+  if (key === "autoSave" && value) toast("good", "Auto-save on", "Received files go straight to your Downloads folder.");
+  emit();
+  if (key === "notifications") {
+    if (!value) { unsubscribePush(); return; }
+    if (await requestNotifyPermission()) { subscribePush(); registerFcm(); }
+    else toast("warn", "Notifications blocked", "Allow notifications in your browser or OS settings to receive file alerts.");
   }
-  for (const h of older) list.appendChild(buildHistRow(h));
-  _histPrimed = true;
 }
-
-function renderIncidents() {
-  const list = $("#incidentsList");
-  const dot = $('.tab[data-tab="incidents"] .tabdot');
-  list.innerHTML = "";
-  if (!state.incidents.length) { list.appendChild(emptyState("line", "No blocked files", "Files stopped by content safety scanning are listed here.")); if (dot) dot.remove(); return; }
-  const tabBtn = $('.tab[data-tab="incidents"]');
-  if (!dot && tabBtn) tabBtn.appendChild(el("span", "tabdot"));
-  for (const inc of state.incidents) {
-    const node = el("div", "incident");
-    node.innerHTML =
-      '<div class="i-name"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>' + escapeHtml(inc.name) + '</div>' +
-      '<ul>' + inc.reasons.map((r) => "<li>" + escapeHtml(r) + "</li>").join("") + '</ul>' +
-      '<div class="i-sub">Device: ' + escapeHtml(inc.peer) + ' · quarantined · ' + fmtTime(inc.ts) + '</div>';
-    list.appendChild(node);
-  }
+function clearSaveFolder() {
+  state.settings.saveFolder = null; saveSettings(); emit();
+  tauriInvoke("clear_save_folder").catch(() => {});
+  toast("good", "Folder cleared", "Received files will go to your default Downloads folder.");
 }
-
-function renderSettings() {
-  $("#deviceName").value = state.device.name;
-  $("#recentRange").value = state.settings.recentInMemory; $("#recentVal").textContent = state.settings.recentInMemory;
-  $("#dlRange").value = state.settings.downloadableCopies; $("#dlVal").textContent = state.settings.downloadableCopies;
-  $("#scanToggle").checked = state.settings.scanning;
-  $("#autoToggle").checked = state.settings.autoAccept;
-  $("#soundToggle").checked = state.settings.sound;
-  $("#notifToggle").checked = state.settings.notifications;
-  $("#autoSaveToggle").checked = state.settings.autoSave;
-  $("#shrinkToggle").checked = state.settings.shrinkImages;
-  if (folderSaveAvailable()) {
-    $("#folderSetting").style.display = "flex";
-    $("#folderPath").textContent = state.settings.saveFolder || "Your default Downloads folder";
-    $("#clearFolderBtn").style.display = state.settings.saveFolder ? "inline-flex" : "none";
-  }
-  $("#curVersion").textContent = "v" + APP_VERSION;
+function clearHistory() {
+  state.history = [];
+  if (Store.available()) Store.clear().catch(() => {});
+  saveHistory(); emit();
+  toast("good", "History cleared", "Local transfer history and stored copies removed.");
 }
-
-function emptyState(icon, title, sub) {
-  const icons = {
-    link: '<path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 0 1 0 10h-2"/><path d="M8 12h8"/>',
-    list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
-    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    line: '<path d="M5 12h14"/><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="12" r="2.5"/>'
-  };
-  return el("div", "empty", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (icons[icon] || "") + '</svg><div class="empty-title">' + escapeHtml(title) + '</div><div>' + escapeHtml(sub) + '</div>');
+function copyCode() {
+  if (!state.network) return;
+  navigator.clipboard?.writeText(state.network.code);
+  toast("good", "Copied", "Pairing code copied to clipboard.");
 }
+function startPairing(which) {
+  setSeg(which);
+  if (which === "create") createFreshCode();
+  openModal("link");
+}
+function closeTabNotice() { ui.tabNotice = null; emit(); }
+function toggleTheme() { applyTheme(state.settings.theme === "dark" ? "light" : "dark"); }
 
 /* ====================================================================
    SYNCED CLIPBOARD
@@ -1649,19 +1273,9 @@ async function onClip(msg) {
   if (typeof msg.text !== "string") return;
   if (msg.ts && state.clip.ts && msg.ts <= state.clip.ts) return;   // stale update
   state.clip = { text: msg.text, ts: msg.ts || Date.now(), fromName: msg.fromName || "" };
-  const inp = $("#clipInput");
-  if (document.activeElement !== inp) inp.value = state.clip.text;  // don't fight active typing
   renderClipView(true);
 }
-function renderClipView(remote) {
-  const view = $("#clipView");
-  if (!state.clip.text) { view.hidden = true; view.innerHTML = ""; return; }
-  const meta = remote && state.clip.fromName
-    ? '<span class="clip-meta">from ' + escapeHtml(state.clip.fromName) + " · " + fmtTime(state.clip.ts) + "</span>"
-    : "";
-  view.innerHTML = meta + linkify(state.clip.text);
-  view.hidden = false;
-}
+function renderClipView(remote) { ui.clipFrom = remote; emit(); }
 function openLink(url) {
   if (detectShell() === "tauri") { tauriInvoke("open_external", { url }); return; }
   window.open(url, "_blank", "noopener");
@@ -1838,39 +1452,40 @@ let storeCopy = false;
 /* Desktop (direct-download build): the startup-launch setting plus the
    one-time first-run prompt that explains it. */
 function setupStartupSetting() {
-  $("#startupSetting").style.display = "flex";
-  tauriInvoke("get_autostart").then((on) => { if (typeof on === "boolean") $("#startupToggle").checked = on; }).catch(() => {});
-  $("#startupToggle").addEventListener("change", async (e) => {
-    const on = e.target.checked;
-    try {
-      await tauriInvoke("set_autostart", { enable: on });
-      toast("good", on ? "Startup enabled" : "Startup disabled", on ? "Streamlined will open quietly in the tray when you sign in." : "Streamlined will no longer launch automatically.");
-    } catch (err) { e.target.checked = !on; toast("danger", "Couldn't update startup setting", String(err)); }
-  });
-  $("#startupYes").addEventListener("click", async () => {
-    try { await tauriInvoke("set_autostart", { enable: true }); $("#startupToggle").checked = true; toast("good", "Startup enabled", "Streamlined will open quietly in the tray when you sign in."); }
-    catch (err) { toast("danger", "Couldn't enable startup", String(err)); }
-    closeModal($("#startupScrim"));
-  });
-  $("#startupNo").addEventListener("click", () => closeModal($("#startupScrim")));
+  ui.startup.available = true;
+  emit();
+  tauriInvoke("get_autostart").then((on) => { if (typeof on === "boolean") { ui.startup.on = on; emit(); } }).catch(() => {});
   if (!localStorage.getItem("sl:askedAutostart")) {
     localStorage.setItem("sl:askedAutostart", "1");
-    setTimeout(() => openModal($("#startupScrim")), 800);
+    setTimeout(() => openModal("startup"), 800);
   }
+}
+async function setStartup(on) {
+  try {
+    await tauriInvoke("set_autostart", { enable: on });
+    ui.startup.on = on;
+    emit();
+    toast("good", on ? "Startup enabled" : "Startup disabled", on ? "Streamlined will open quietly in the tray when you sign in." : "Streamlined will no longer launch automatically.");
+  } catch (err) { toast("danger", "Couldn't update startup setting", String(err)); }
+}
+function answerStartup(yes) {
+  closeModal();
+  if (yes) setStartup(true);
 }
 
 function enterStoreMode() {
   storeCopy = true;
-  $("#startupSetting").style.display = "none";
-  $("#checkUpdateBtn").style.display = "none";
-  $("#updateActions").style.display = "none";
-  $("#updateStatus").textContent = "This copy came from the Microsoft Store, which keeps it up to date automatically.";
+  ui.startup.available = false;
+  ui.update.store = true;
+  ui.update.status = "This copy came from the Microsoft Store, which keeps it up to date automatically.";
+  emit();
 }
 
 async function checkForUpdates(manual) {
   if (storeCopy) return;
-  const statusEl = $("#updateStatus"), actions = $("#updateActions"), applyBtn = $("#applyUpdateBtn");
-  if (statusEl) statusEl.textContent = "Checking for updates…";
+  ui.update.status = "Checking for updates…";
+  ui.update.latest = null;
+  emit();
   try {
     const r = await fetch(UPDATE_CONFIG.releasesApi + "/latest", {
       headers: { Accept: "application/vnd.github+json" },
@@ -1881,17 +1496,15 @@ async function checkForUpdates(manual) {
     const latest = String(rel.tag_name || "").replace(/^v/, "");
     state.update = { latest, url: rel.html_url, notes: rel.body || "" };
     if (latest && semverGt(latest, APP_VERSION)) {
-      if (statusEl) statusEl.innerHTML = "Version <strong>v" + escapeHtml(latest) + "</strong> is available (you have v" + escapeHtml(APP_VERSION) + ").";
-      if (actions) actions.style.display = "flex";
-      if (applyBtn) applyBtn.style.display = "inline-flex";
+      ui.update.latest = latest;
+      ui.update.status = "Version v" + latest + " is available (you have v" + APP_VERSION + ").";
       if (manual) toast("good", "Update available", "Version v" + latest + " is ready to install.");
     } else {
-      if (statusEl) statusEl.textContent = "You're up to date (v" + APP_VERSION + ").";
-      if (applyBtn) applyBtn.style.display = "none";
+      ui.update.status = "You're up to date (v" + APP_VERSION + ").";
       if (manual) toast("good", "Up to date", "You're on the latest version.");
     }
-  } catch (e) {
-    if (statusEl) statusEl.textContent = manual ? "Couldn't reach the update server — check your connection." : "Update check unavailable.";
+  } catch {
+    ui.update.status = manual ? "Couldn't reach the update server — check your connection." : "Update check unavailable.";
   }
   updateRollbackUI();
 }
@@ -1915,19 +1528,15 @@ function applyUpdate() {
 function rememberPriorVersion(v) { try { localStorage.setItem("sl:prevVersion", v); } catch {} }
 function getPriorVersion() { try { return localStorage.getItem("sl:prevVersion"); } catch { return null; } }
 function updateRollbackUI() {
-  const btn = $("#rollbackBtn"), actions = $("#updateActions");
-  if (!btn || storeCopy) return;
-  btn.textContent = "Roll Back";
-  btn.style.display = "inline-flex";
-  if (actions) actions.style.display = "flex";
+  if (storeCopy) return;
+  ui.update.rollback = true;
+  emit();
 }
 // "Roll Back" opens a picker listing every prior release; choosing one opens
 // that build's signed installer page.
 async function openRollbackList() {
-  const list = $("#rollbackList");
-  list.innerHTML = "";
-  list.appendChild(el("div", "notice", "Loading earlier versions…"));
-  openModal($("#rollbackScrim"));
+  ui.rollback = { loading: true, rels: [], error: false };
+  openModal("rollback");
   try {
     const r = await fetch(UPDATE_CONFIG.releasesApi + "?per_page=15", {
       headers: { Accept: "application/vnd.github+json" },
@@ -1937,81 +1546,37 @@ async function openRollbackList() {
     const rels = (await r.json())
       .filter((rel) => !rel.draft && !rel.prerelease)
       .filter((rel) => semverGt(APP_VERSION, String(rel.tag_name || "").replace(/^v/, "")));
-    list.innerHTML = "";
-    if (!rels.length) { list.appendChild(el("div", "notice", "No earlier versions are available to roll back to.")); return; }
-    for (const rel of rels) {
-      const row = el("div", "rb-row");
-      const meta = el("div", "rb-meta");
-      meta.innerHTML = '<div class="rb-ver">' + escapeHtml(rel.tag_name) + '</div>' +
-        '<div class="rb-date">' + new Date(rel.published_at || rel.created_at).toLocaleDateString() + '</div>';
-      const btn = el("button", "btn ghost sm", "Get this version");
-      btn.onclick = () => { openLink(rel.html_url); closeModal($("#rollbackScrim")); };
-      row.appendChild(meta); row.appendChild(btn);
-      list.appendChild(row);
-    }
+    ui.rollback = {
+      loading: false, error: false,
+      rels: rels.map((rel) => ({ tag: rel.tag_name, url: rel.html_url, date: new Date(rel.published_at || rel.created_at).toLocaleDateString() }))
+    };
   } catch {
-    list.innerHTML = "";
-    list.appendChild(el("div", "notice", "Couldn't load the release list — check your connection and try again."));
+    ui.rollback = { loading: false, rels: [], error: true };
   }
+  emit();
 }
 
 /* ====================================================================
    UI WIRING
    ==================================================================== */
-/* ---- accessible modals: move focus in on open, restore on close,
-        Escape to dismiss, and trap Tab within the dialog ---- */
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-let lastFocused = null;
-function modalFocusables(scrim) { return $$(FOCUSABLE, scrim).filter((n) => n.offsetParent !== null); }
-function openModal(scrim) {
-  lastFocused = document.activeElement;
-  scrim.classList.add("open");
-  const f = modalFocusables(scrim);
-  (f[0] || scrim).focus();
-}
-function closeModal(scrim) {
-  scrim.classList.remove("open");
-  if (lastFocused && typeof lastFocused.focus === "function") lastFocused.focus();
-  lastFocused = null;
-}
-function handleModalKeydown(e) {
-  const scrim = $(".scrim.open");
-  if (!scrim) return;
-  if (e.key === "Escape") {
-    e.preventDefault();
-    if (scrim.id === "incomingScrim") { if (currentOffer) { declineOffer(currentOffer); state.pendingOffers.delete(currentOffer.tid); } closeIncoming(); }
-    else if (scrim.id === "renameScrim") settleRename(null);      // Escape = keep the default name
-    else if (scrim.id === "previewScrim") closePreview();         // revokes the object URL
-    else closeModal(scrim);
-    return;
-  }
-  if (e.key === "Tab") {
-    const f = modalFocusables(scrim);
-    if (!f.length) return;
-    const first = f[0], last = f[f.length - 1];
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-  }
+function openModal(name) { ui.modal = name; emit(); }
+function closeModal() { ui.modal = null; emit(); }
+function dismissModal() {
+  if (ui.modal === "incoming") answerOffer(false);
+  else if (ui.modal === "rename") settleRename(null);
+  else if (ui.modal === "preview") closePreview();
+  else if (ui.modal === "link") { stopScan(); closeModal(); }
+  else closeModal();
 }
 
-function setActiveTab(name, focusTab = false) {
-  $$(".tab").forEach((t) => {
-    const on = t.dataset.tab === name;
-    t.classList.toggle("active", on);
-    t.setAttribute("aria-selected", on ? "true" : "false");
-    t.tabIndex = on ? 0 : -1;                 // roving tabindex: only the active tab is tab-reachable
-    if (on && focusTab) t.focus();
-  });
-  $$(".tabpane").forEach((p) => p.classList.toggle("hide", p.dataset.pane !== name));
-  document.body.dataset.tab = name;
-}
+function setActiveTab(name) { ui.tab = name; emit(); }
 
-function toast(kind, title, msg, actions) {
-  const t = el("div", "toast " + (kind || ""));
-  const icons = { good: '<path d="M20 6 9 17l-5-5"/>', danger: '<path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>', warn: '<path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/>' };
-  t.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (icons[kind] || icons.info) + '</svg><div class="t-body"><div class="t-title">' + escapeHtml(title) + '</div><div class="t-msg">' + escapeHtml(msg) + '</div></div>';
-  $("#toasts").appendChild(t);
-  setTimeout(() => { t.style.opacity = "0"; t.style.transition = "opacity .3s"; setTimeout(() => t.remove(), 300); }, 4200);
+let _toastId = 0;
+function toast(kind, title, msg) {
+  const id = ++_toastId;
+  ui.toasts = [...ui.toasts, { id, kind, title, msg }];
+  emit();
+  setTimeout(() => { ui.toasts = ui.toasts.filter((t) => t.id !== id); emit(); }, 4200);
 }
 
 let audioCtx = null;
@@ -2033,14 +1598,17 @@ function chime() {
 let currentOffer = null;
 function showIncomingPrompt(meta) {
   currentOffer = meta;
-  $("#incTitle").textContent = "Incoming file";
-  $("#incSub").textContent = '"' + meta.name + '" (' + fmtBytes(meta.size) + ") from " + deviceName(meta.from);
-  openModal($("#incomingScrim"));
+  ui.offer = { name: meta.name, size: meta.size, from: deviceName(meta.from) };
+  openModal("incoming");
+}
+function answerOffer(accept) {
+  if (currentOffer) { (accept ? acceptOffer : declineOffer)(currentOffer); state.pendingOffers.delete(currentOffer.tid); }
+  closeIncoming();
 }
 function closeIncoming() {
-  closeModal($("#incomingScrim"));
+  closeModal();
   currentOffer = null;
-  // surface the next queued offer, if any
+  ui.offer = null;
   const next = state.pendingOffers.values().next();
   if (!next.done) setTimeout(() => { if (!currentOffer) showIncomingPrompt(next.value); }, 250);
 }
@@ -2052,24 +1620,20 @@ function applyTheme(theme) {
   root.setAttribute("data-theme", theme);
   requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("theme-swap")));
   state.settings.theme = theme; saveSettings();
-  $("#themeIcon").innerHTML = theme === "dark"
-    ? '<path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/>'
-    : '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
+  emit();
 }
 
 /* ---- file selection ---- */
 let _renameResolve = null;
 function promptRename(file) {
   return new Promise((resolve) => {
-    _renameResolve = resolve;   // resolves with a new name, or null to keep
-    $("#renameSub").textContent = '"' + file.name + '" looks like a default name. Give it a clearer one? (optional)';
-    $("#renameInput").value = file.name;
-    openModal($("#renameScrim"));
-    $("#renameInput").select();
+    _renameResolve = resolve;
+    ui.rename = { sub: '"' + file.name + '" looks like a default name. Give it a clearer one? (optional)', value: file.name };
+    openModal("rename");
   });
 }
 function settleRename(value) {
-  closeModal($("#renameScrim"));
+  closeModal();
   const r = _renameResolve; _renameResolve = null;
   if (r) r(value);
 }
@@ -2159,7 +1723,7 @@ async function addFiles(fileList, opts) {
     if (finalName !== f.name) f = withName(f, finalName);
     taken.add(f.name);
     state.selected.push(f);
-    renderSelected();
+    emit();
   }
   if (savedBytes > 0) toast("good", "Photos shrunk", fmtBytes(savedBytes) + " less to send.");
   if (!state.network) toast("info", "Link a device first", "Create or enter a pairing code to choose a destination.");
@@ -2173,12 +1737,7 @@ function init() {
   // first visit (theme === null) follows the OS preference; once toggled it sticks
   const sysDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
   applyTheme(state.settings.theme || (sysDark ? "dark" : "light"));
-  if (!Crypto.ok) $("#cryptoWarn").classList.add("show");
 
-  // logo: use logo.png if it loads, else keep the SVG mark
-  const img = new Image();
-  img.onload = () => { const box = $("#brandLogo"); box.innerHTML = ""; box.classList.add("has-img"); box.appendChild(img); img.alt = "Streamlined"; };
-  img.src = "logo.png";
   // favicon set at runtime (public/logo.png is copied to the web root verbatim by Vite)
   const fav = document.createElement("link"); fav.rel = "icon"; fav.type = "image/png"; fav.href = "logo.png"; document.head.appendChild(fav);
 
@@ -2227,56 +1786,10 @@ function init() {
     })();
   }
 
-  // tabs — click to select, arrow/Home/End for roving keyboard nav (ARIA tablist pattern)
-  const tabEls = $$(".tab");
-  tabEls.forEach((t) => t.addEventListener("click", () => setActiveTab(t.dataset.tab)));
-  $(".tabs").addEventListener("keydown", (e) => {
-    const i = tabEls.indexOf(document.activeElement);
-    if (i < 0) return;
-    let j = i;
-    if (e.key === "ArrowRight" || e.key === "ArrowDown") j = (i + 1) % tabEls.length;
-    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") j = (i - 1 + tabEls.length) % tabEls.length;
-    else if (e.key === "Home") j = 0;
-    else if (e.key === "End") j = tabEls.length - 1;
-    else return;
-    e.preventDefault();
-    setActiveTab(tabEls[j].dataset.tab, true);
-  });
-
-  $("#targetPicker").addEventListener("keydown", onPickerKey);
-
-  // dialog keyboard handling (Escape + focus trap) for any open modal
-  document.addEventListener("keydown", handleModalKeydown);
-
   // wake-from-background: re-announce presence before judging anyone offline
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") onResume(); });
   window.addEventListener("focus", onResume);
   window.addEventListener("online", onResume);
-
-  // theme
-  $("#themeBtn").addEventListener("click", () => applyTheme(state.settings.theme === "dark" ? "light" : "dark"));
-
-  // dropzone
-  const dz = $("#dropzone"), fi = $("#fileInput");
-  dz.addEventListener("click", () => fi.click());
-  dz.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fi.click(); } });
-  fi.addEventListener("change", () => { addFiles(fi.files); fi.value = ""; });
-  ["dragenter", "dragover"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("drag"); }));
-  ["dragleave", "drop"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("drag"); }));
-  dz.addEventListener("drop", async (e) => {
-    if (!e.dataTransfer) return;
-    const files = await filesFromDrop(e.dataTransfer);   // walks dropped folders
-    if (files.length) addFiles(files);
-  });
-  $("#pickFilesBtn").addEventListener("click", (e) => { e.stopPropagation(); fi.click(); });
-  const folderIn = $("#folderInput");
-  $("#pickFolderBtn").addEventListener("click", (e) => { e.stopPropagation(); folderIn.click(); });
-  folderIn.addEventListener("change", () => {
-    // webkitRelativePath keeps the folder structure visible in each file name
-    const files = [...folderIn.files].map((f) => withPathName(f, f.webkitRelativePath || f.name));
-    if (files.length) addFiles(files, { noPrompt: true });
-    folderIn.value = "";
-  });
 
   // Paste anything (a screenshot, a copied file) straight into the app.
   document.addEventListener("paste", (e) => {
@@ -2290,100 +1803,13 @@ function init() {
     toast("good", "Added from clipboard", files.length + " file" + (files.length > 1 ? "s" : "") + " ready to send.");
   });
 
-  // send / clear
-  $("#sendBtn").addEventListener("click", sendSelected);
-  $("#clearSelBtn").addEventListener("click", () => { state.selected = []; renderSelected(); });
-
-  // link modal
-  const scrim = $("#linkScrim");
-  $("#linkBtn").addEventListener("click", openLinkModal);
-  // Unpaired Overview: the pairing platform opens the link panel on the chosen side.
-  $("#platformCreate").addEventListener("click", () => { setSeg("create"); createFreshCode(); openModal($("#linkScrim")); });
-  $("#platformJoin").addEventListener("click", () => { setSeg("join"); openModal($("#linkScrim")); });
-  $("#modalClose").addEventListener("click", () => { stopScan(); closeModal(scrim); });
-  scrim.addEventListener("click", (e) => { if (e.target === scrim) { stopScan(); closeModal(scrim); } });
-  $("#segCreate").addEventListener("click", () => { setSeg("create"); createFreshCode(); });
-  $("#segJoin").addEventListener("click", () => setSeg("join"));
-  $("#copyCodeBtn").addEventListener("click", () => { if (state.network) { navigator.clipboard?.writeText(state.network.code); toast("good", "Copied", "Pairing code copied to clipboard."); } });
-  $("#joinBtn").addEventListener("click", doJoin);
-  if (scanSupported()) {
-    $("#scanBtn").style.display = "inline-flex";
-    $("#scanBtn").addEventListener("click", startScan);
-    $("#scanStop").addEventListener("click", stopScan);
-  }
-  $("#tabNoticeClose").addEventListener("click", () => { $("#tabNotice").hidden = true; });
-  $("#joinCode").addEventListener("keydown", (e) => { if (e.key === "Enter") doJoin(); });
-  $("#leaveBtn").addEventListener("click", leaveNetwork);
-
-  // incoming prompt
-  $("#incAccept").addEventListener("click", () => { if (currentOffer) { acceptOffer(currentOffer); state.pendingOffers.delete(currentOffer.tid); } closeIncoming(); });
-  $("#incDecline").addEventListener("click", () => { if (currentOffer) { declineOffer(currentOffer); state.pendingOffers.delete(currentOffer.tid); } closeIncoming(); });
-
-  // settings
-  $("#deviceName").addEventListener("change", (e) => { state.device.name = e.target.value.trim() || defaultDeviceName(); saveDevice(); if (state.network) Transport.send({ type: "ping", device: state.device }); renderDevices(); });
-  $("#recentRange").addEventListener("input", (e) => { state.settings.recentInMemory = +e.target.value; $("#recentVal").textContent = e.target.value; saveSettings(); pruneHistory(); renderHistory(); });
-  $("#dlRange").addEventListener("input", (e) => { state.settings.downloadableCopies = +e.target.value; $("#dlVal").textContent = e.target.value; saveSettings(); pruneHistory(); pruneCopies(); renderHistory(); });
-  $("#scanToggle").addEventListener("change", (e) => { state.settings.scanning = e.target.checked; saveSettings(); if (!e.target.checked) toast("warn", "Scanning disabled", "Outgoing files will not be checked. Not recommended."); });
-  $("#autoToggle").addEventListener("change", (e) => { state.settings.autoAccept = e.target.checked; saveSettings(); });
-  $("#shrinkToggle").addEventListener("change", (e) => { state.settings.shrinkImages = e.target.checked; saveSettings(); });
-  $("#pickFolderSettingBtn").addEventListener("click", chooseSaveFolder);
-  $("#clearFolderBtn").addEventListener("click", () => {
-    state.settings.saveFolder = null; saveSettings(); renderSettings();
-    tauriInvoke("clear_save_folder").catch(() => {});
-    toast("good", "Folder cleared", "Received files will go to your default Downloads folder.");
-  });
-  $("#soundToggle").addEventListener("change", (e) => { state.settings.sound = e.target.checked; saveSettings(); });
-  $("#autoSaveToggle").addEventListener("change", (e) => {
-    state.settings.autoSave = e.target.checked; saveSettings();
-    if (e.target.checked) toast("good", "Auto-save on", "Received files go straight to your Downloads folder.");
-  });
-  $("#notifToggle").addEventListener("change", async (e) => {
-    state.settings.notifications = e.target.checked; saveSettings();
-    if (e.target.checked) {
-      const granted = await requestNotifyPermission();
-      if (granted) { subscribePush(); registerFcm(); }
-      else toast("warn", "Notifications blocked", "Allow notifications in your browser or OS settings to receive file alerts.");
-    } else {
-      unsubscribePush();
-    }
-  });
-  $("#histSearch").addEventListener("input", (e) => { histQuery = e.target.value.trim(); renderHistory(); });
-  $("#clearHistBtn").addEventListener("click", () => {
-    state.history = [];
-    if (Store.available()) Store.clear().catch(() => {});   // drop stored copies too
-    saveHistory(); renderHistory();
-    toast("good", "History cleared", "Local transfer history and stored copies removed.");
-  });
-
-  // updates panel
-  $("#checkUpdateBtn").addEventListener("click", () => checkForUpdates(true));
-  $("#applyUpdateBtn").addEventListener("click", applyUpdate);
-  $("#rollbackBtn").addEventListener("click", openRollbackList);
-  $("#rollbackClose").addEventListener("click", () => closeModal($("#rollbackScrim")));
-
-  // file preview + rename prompts
-  $("#previewClose").addEventListener("click", closePreview);
-  $("#renameKeep").addEventListener("click", () => settleRename(null));
-  $("#renameApply").addEventListener("click", () => settleRename($("#renameInput").value));
-  $("#renameInput").addEventListener("keydown", (e) => { if (e.key === "Enter") settleRename(e.target.value); });
-
-  // synced clipboard
-  $("#clipInput").addEventListener("input", (e) => setClipLocal(e.target.value));
-  $("#clipClearBtn").addEventListener("click", () => { $("#clipInput").value = ""; setClipLocal(""); });
-  $("#clipView").addEventListener("click", (e) => {
-    const a = e.target.closest("a");
-    if (!a) return;
-    e.preventDefault();
-    openLink(a.href);   // shell-aware: system browser on desktop, new tab elsewhere
-  });
-
   // Desktop: the Store copy skips the startup setting and the self-updater;
   // the direct-download copy gets both. Everywhere else just checks for updates.
   if (detectShell() === "tauri") {
     // The native side owns the save folder; mirror it here for display. A folder
     // chosen before 1.4.4 only lived in this page, so it has to be picked again.
     tauriInvoke("get_save_folder").then((dir) => {
-      if ((dir || null) !== (state.settings.saveFolder || null)) { state.settings.saveFolder = dir || null; saveSettings(); renderSettings(); }
+      if ((dir || null) !== (state.settings.saveFolder || null)) { state.settings.saveFolder = dir || null; saveSettings(); emit(); }
     }).catch(() => {});
     tauriInvoke("distribution")
       .catch(() => "direct")
@@ -2396,10 +1822,7 @@ function init() {
     checkForUpdates(false);       // silent check on launch
   }
 
-  renderAll();
-  // One orchestrated load sequence (CSS is gated on body.boot and prefers-reduced-motion).
-  document.body.classList.add("boot");
-  setTimeout(() => document.body.classList.remove("boot"), 1400);
+  emit();
 
   // Desktop: after the window is recreated from the tray, the webview reloads
   // fresh — rejoin the network the background helper is still holding.
@@ -2464,14 +1887,9 @@ function openLinkModal() {
     if (state.network) showCode(state.network.code);
     else createFreshCode();
   }
-  openModal($("#linkScrim"));
+  openModal("link");
 }
-function setSeg(which) {
-  $("#segCreate").classList.toggle("active", which === "create");
-  $("#segJoin").classList.toggle("active", which === "join");
-  $("#createPane").classList.toggle("hide", which !== "create");
-  $("#joinPane").classList.toggle("hide", which === "create");
-}
+function setSeg(which) { ui.seg = which; emit(); }
 let creatingNetwork = false;
 async function createFreshCode() {
   if (state.network) { showCode(state.network.code); return; }
@@ -2483,14 +1901,7 @@ async function createFreshCode() {
   creatingNetwork = false;
   if (ok) { toast("good", "Network created", "Share the code or QR with up to 5 more devices."); maybeRequestNotifyPermission(); }
 }
-function showCode(code) {
-  $("#codeDisplay").textContent = code;
-  // Always dark-on-white so the QR stays scannable in either theme.
-  // Encode a link to the hosted app so ANY stock camera app can scan it and
-  // land on the join screen (the old value pointed at a domain we don't own).
-  try { QR.render($("#qrCanvas"), SITE_URL + "/?join=" + code, { scale: 5, dark: "#0f1729", light: "#ffffff" }); }
-  catch (e) { console.warn("QR render failed", e); }
-}
+function showCode(code) { ui.code = code; emit(); }
 /* Pull files/text handed over by the share sheet (stashed by the service
    worker, since a redirect cannot carry a POST body). */
 async function consumeShared() {
@@ -2516,7 +1927,6 @@ async function consumeShared() {
     }
     if (shared && (shared.text || shared.url || shared.title)) {
       const text = [shared.title, shared.text, shared.url].filter(Boolean).join("\n");
-      $("#clipInput").value = text;
       setClipLocal(text);
       toast("good", "Shared text added", "It is on your synced clipboard.");
     }
@@ -2530,20 +1940,18 @@ async function consumeShared() {
 let _scanStream = null, _scanStop = false;
 function scanSupported() { return cameraAvailable() && detectShell() !== "tauri"; }
 
-async function startScan() {
-  if (!scanSupported()) return;
-  const video = $("#scanVideo");
+function beginScan() { ui.scanning = true; emit(); }
+async function startScan(video) {
+  if (!scanSupported() || !video) return;
   try {
     _scanStop = false;
     _scanStream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: "environment" } }, audio: false
     });
     video.srcObject = _scanStream;
-    video.setAttribute("playsinline", "");   // iOS: stay inline instead of taking over the screen
+    video.setAttribute("playsinline", "");
     await video.play();
-    $("#scanWrap").style.display = "grid";
-    $("#scanBtn").style.display = "none";
-  } catch (e) {
+  } catch {
     stopScan();
     toast("warn", "Camera unavailable", "Allow camera access for Streamlined, or type the 6-character code instead.");
     return;
@@ -2559,17 +1967,15 @@ async function startScan() {
   while (!_scanStop) {
     try {
       const code = (await read()).map(codeFromScan).find(Boolean);
-      if (code) { stopScan(); $("#joinCode").value = code; doJoin(); return; }
-    } catch { /* transient decode failure — keep looking */ }
+      if (code) { stopScan(); doJoin(code); return; }
+    } catch {}
     await new Promise((r) => setTimeout(r, 200));
   }
 }
 function stopScan() {
   _scanStop = true;
   if (_scanStream) { _scanStream.getTracks().forEach((t) => t.stop()); _scanStream = null; }
-  const v = $("#scanVideo"); if (v) v.srcObject = null;
-  $("#scanWrap").style.display = "none";
-  if (scanSupported()) $("#scanBtn").style.display = "inline-flex";
+  if (ui.scanning) { ui.scanning = false; emit(); }
 }
 
 function isStandalone() {
@@ -2584,20 +1990,17 @@ function isStandalone() {
 function explainBrowserTabLink(code) {
   if (detectShell() !== "web" || isStandalone()) return;
   if (!isHandheld()) return;
-  const bar = $("#tabNotice");
-  if (!bar) return;
-  $("#tabNoticeText").innerHTML =
-    "<strong>Linked in this browser tab.</strong> If Streamlined is also installed on this device, the installed app keeps its own separate data and is <em>not</em> linked yet. Open the app, tap <strong>Link device</strong>, then <strong>Scan QR code</strong> — or enter <strong>" + escapeHtml(code) + "</strong>.";
-  bar.hidden = false;
+  ui.tabNotice = code;
+  emit();
 }
 
-async function doJoin() {
-  const code = $("#joinCode").value.trim().toUpperCase();
+async function doJoin(raw) {
+  const code = String(raw || "").trim().toUpperCase();
   if (code.length !== 6) { toast("warn", "Invalid code", "Pairing codes are 6 characters."); return; }
-  if (state.network && state.network.code === code) { toast("info", "Already linked", "This device is already on that network."); closeModal($("#linkScrim")); return; }
+  if (state.network && state.network.code === code) { toast("info", "Already linked", "This device is already on that network."); closeModal(); return; }
   const ok = await startNetwork(code);
   if (ok) {
-    closeModal($("#linkScrim"));
+    closeModal();
     maybeRequestNotifyPermission();
     toast("good", "Linked", "Joined network " + code + ".");
     setTimeout(() => { if (countActive() > MAX_DEVICES) toast("warn", "Network full", "This network already has 6 devices."); }, 600);
@@ -2607,3 +2010,18 @@ async function doJoin() {
 /* ---- boot (module scripts run after parse; handle both states) ---- */
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
 else init();
+
+export {
+  state, ui, MAX_DEVICES, APP_VERSION, DAY_MS, peerRoute, isLive,
+  deviceName, sortedDevices, canSendTo, countActive, isTrusted, hasCopy, rateText, folderSaveAvailable, scanSupported,
+  targetOptions, currentTarget, chooseTarget, historyView, setHistQuery,
+  sendSelected, addFiles, filesFromDrop, withPathName, removeSelected, clearSelected,
+  removeQueued, dismissTransfer, retryTransfer,
+  confirmPair, toggleTrust, forgetDevice, leaveNetwork,
+  previewHistory, closePreview, downloadHistory, downloadMany, openSaved, revealSaved,
+  chooseSaveFolder, clearSaveFolder, clearHistory, renameDevice, setSetting,
+  setClipLocal, openLink, toggleTheme, setActiveTab,
+  openLinkModal, startPairing, setSeg, createFreshCode, doJoin, copyCode, beginScan, startScan, stopScan,
+  answerOffer, settleRename, closeModal, dismissModal, closeTabNotice, dismissDownloadBox,
+  checkForUpdates, applyUpdate, openRollbackList, setStartup, answerStartup
+};
