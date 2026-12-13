@@ -36,6 +36,20 @@ jobs:
           body: |
             ## Streamlined ${{ github.ref_name }}
 
+            ### New look
+            - **Rebuilt as a frosted-glass dashboard**, in dark or light (switch it from the top bar). Overview puts Send, what's moving now, who's online, today's totals and the synced clipboard on one screen, with a list of the last 24 hours below.
+            - **Search your transfers** from the top bar.
+            - **Forget a device.** An offline device on the Devices screen now has a **Forget** button that removes it from this network. It can pair again with the code.
+
+            ### Fixed in 1.6.0
+            - **A file queued for one device went to every device.** If you sent a file while its device was offline, it was sent to whichever of your devices came online first. It now waits for the device you picked, and the queue says which one.
+            - **A file could arrive with its end missing.** The receiving device could finish a file before its last pieces were in. It now waits for every piece and checks the size before saving, and a short file is reported as **Arrived incomplete** instead of being saved.
+            - **A resumed transfer could skip part of a file** in rare cases. Such a transfer now starts over instead.
+            - **A device in your network could pretend to be another one** when accepting or declining files. Replies are now only accepted from the device the file was sent to.
+            - **Tapping "They don't match" didn't stick**: the same device asked again a moment later. It now stays blocked until the app restarts.
+
+            ## 1.5.1
+
             ### Confirm your devices once
             - **Each device now has its own lasting identity.** The first time two devices link (and once after this update), both show the same six-digit code on the Devices screen. Check that the code matches on both and tap **They match**; nothing can be sent either way until you do. After that the device is remembered, and Streamlined warns you and blocks it if it ever shows up with a different identity.
             - **Update every device.** Devices on 1.5.0 or older show **Needs update** and can't send or receive with 1.5.1. Windows and the web app update themselves; on Android, install the new APK.
