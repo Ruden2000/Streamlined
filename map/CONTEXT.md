@@ -25,4 +25,4 @@ Start at [AGENTS.md](AGENTS.md), pick a cluster, open its `_index.md`, then one 
 
 ## Status of the map
 
-Slice 1 (catalog and stub cards) is written. Cards fill in slice 2; `processes/` and `effects/` come after, each checked before the next starts.
+All 25 object cards, four process cards and the change-impact index are written and verified against commit `70dcb3d` (2026-12-12). A UI rebuild in progress moves code out of `src/app.js`. Once it lands, `src/app.js` line numbers in cards are stale until re-verified: mark such a card `stale` instead of guessing a new line.
