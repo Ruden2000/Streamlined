@@ -5,7 +5,7 @@ description: One ECDSA P-256 keypair per install that signs each session key; th
 cluster: pairing
 universe: live
 status: verified
-verified: 2026-12-12 @ 7614d0c
+verified: 2026-12-12 @ f9dcceb
 entity: src/crypto.js
 ---
 
@@ -35,7 +35,7 @@ Session keys are new every launch, so nothing about them can be confirmed once a
 
 ## If you change this
 
-- **Hits:** every pinned pair. Changing the curve, the export format or the hello string makes each peer's `pinnedIk` stop matching, so every device shows "Device identity changed" and must be confirmed again (`src/app.js:307-309`). [Pair digits](pair-digits.md) change too. Wiping the browser's IndexedDB has the same effect. Covered by `test/session.test.js`.
+- **Hits:** every pinned pair. Changing the curve, the export format or the hello string makes each peer's `pinnedIk` stop matching, so every device shows "Device identity changed" and must be confirmed again (`src/app.js:312-314`). [Pair digits](pair-digits.md) change too. Wiping the browser's IndexedDB has the same effect. Covered by `test/session.test.js`.
 - **Does not hit:** [Network key](network-key.md) or history encryption. The Worker never sees the identity, because hello travels over the peer link.
 
 ## Surfaces

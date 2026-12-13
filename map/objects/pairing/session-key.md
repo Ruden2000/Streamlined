@@ -5,7 +5,7 @@ description: Per-pair AES-GCM key from a throwaway ECDH exchange salted by the p
 cluster: pairing
 universe: live
 status: verified
-verified: 2026-12-12 @ 7614d0c
+verified: 2026-12-12 @ f9dcceb
 entity: src/crypto.js
 ---
 
@@ -19,11 +19,11 @@ The pairing code alone used to be the key: one static key for every session, ope
 
 ## Shape
 
-- Keypair: ECDH P-256, made per `startNetwork`, never stored: `src/crypto.js:56-62`, `src/app.js:169-176`
+- Keypair: ECDH P-256, made per `startNetwork`, never stored: `src/crypto.js:56-62`, `src/app.js:169-177`
 - Derivation: HKDF-SHA256 over the ECDH bits, with salt `SHA-256("streamlined-pair:" + code)` and info `"streamlined-session-v2|" + sorted device ids`, giving AES-GCM 256: `src/crypto.js:64-75`. The ids are sorted so both sides feed HKDF the same info.
-- Derived only after the peer's identity signature checks out. An unsigned (pre-1.5.1) or forged key gets no session key: `src/app.js:286-298`
-- A new `pk` from a peer (the peer restarted) clears `sessionKey`, `verified` and `digits` until the new key checks out: `src/app.js:275-278`
-- Released for use only on a confirmed pair: `keyForPeer` returns null unless `verified`: `src/app.js:324-327`
+- Derived only after the peer's identity signature checks out. An unsigned (pre-1.5.1) or forged key gets no session key: `src/app.js:291-303`
+- A new `pk` from a peer (the peer restarted) clears `sessionKey`, `verified` and `digits` until the new key checks out: `src/app.js:280-283`
+- Released for use only on a confirmed pair: `keyForPeer` returns null unless `verified`: `src/app.js:329-332`
 
 ## Connected to
 
@@ -34,7 +34,7 @@ The pairing code alone used to be the key: one static key for every session, ope
 
 ## If you change this
 
-- **Hits:** sending (`src/app.js:613`, `src/app.js:630`, `src/app.js:634`), receiving (`src/app.js:850`, `src/app.js:855`), and clips (`src/app.js:1264-1275`). Changing the salt or info means a device on the older build derives a different key, every chunk fails, and the receiver reports "Could not decrypt" (`src/app.js:822-829`). Ship every platform together. Covered by `test/session.test.js`.
+- **Hits:** sending (`src/app.js:618`, `src/app.js:635`, `src/app.js:639`), receiving (`src/app.js:855`, `src/app.js:860`), and clips (`src/app.js:1269-1280`). Changing the salt or info means a device on the older build derives a different key, every chunk fails, and the receiver reports "Could not decrypt" (`src/app.js:827-834`). Ship every platform together. Covered by `test/session.test.js`.
 - **Does not hit:** [Pair digits](pair-digits.md), which come from identities and do not move. History and copies are not touched, and neither is the Worker.
 
 ## Surfaces

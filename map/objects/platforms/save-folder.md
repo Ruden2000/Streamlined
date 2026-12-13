@@ -5,7 +5,7 @@ description: Desktop-only destination folder for received files, held natively s
 cluster: platforms
 universe: live
 status: verified
-verified: 2026-12-12 @ 7614d0c
+verified: 2026-12-12 @ f9dcceb
 entity: src-tauri/src/lib.rs
 ---
 
@@ -24,8 +24,8 @@ Only the native folder picker can set the path. Script in the page can therefore
 - `save_into_folder(name, b64)`: segment check, canonical-parent check, never overwrites (it adds `name (2).ext`), then writes: `src-tauri/src/lib.rs:291-341`
 - `safe_relative_path` rejects `.`, `..`, colons and control characters, and keeps a sent folder's structure: `src-tauri/src/lib.rs:343-369`
 - Open or reveal works only inside the folder: `src-tauri/src/lib.rs:249-256`, `src-tauri/src/lib.rs:456-509`
-- Page side: desktop only (`src/app.js:1059`). Files over 256 MiB, or a failed write, fall back to a normal download (`src/app.js:1057-1078`). Bytes cross the bridge as base64 (`src/app.js:1066`).
-- Used on arrival (`src/app.js:904-908`) and by history downloads (`src/app.js:1118-1128`)
+- Page side: desktop only (`src/app.js:1064`). Files over 256 MiB, or a failed write, fall back to a normal download (`src/app.js:1062-1083`). Bytes cross the bridge as base64 (`src/app.js:1071`).
+- Used on arrival (`src/app.js:909-913`) and by history downloads (`src/app.js:1123-1133`)
 - Tests: `src-tauri/src/lib.rs:377-455` (run in CI)
 
 ## Connected to
@@ -33,7 +33,7 @@ Only the native folder picker can set the path. Script in the page can therefore
 - **owns:** files written to disk
 - **owned-by:** the Tauri process
 - **joins:** [Incoming file](../transfer/incoming-file.md), [History entry](../transfer/history-entry.md) (`savedPath`)
-- **looks-like-but-is-not:** auto-save (`settings.autoSave`), which is the browser download path on every platform (`src/app.js:908`)
+- **looks-like-but-is-not:** auto-save (`settings.autoSave`), which is the browser download path on every platform (`src/app.js:913`)
 
 ## If you change this
 

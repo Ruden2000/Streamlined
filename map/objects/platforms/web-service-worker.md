@@ -5,7 +5,7 @@ description: "public/sw.js: offline cache, share-target intake and push wake-up 
 cluster: platforms
 universe: live
 status: verified
-verified: 2026-12-12 @ 7614d0c
+verified: 2026-12-12 @ f9dcceb
 entity: public/sw.js
 ---
 
@@ -19,10 +19,10 @@ Caching is network-first, so a new release is picked up at once. Each release's 
 
 ## Shape
 
-- Registered only for production web (`src/app.js:1762-1763`). The native shells unregister any leftover worker (`src/app.js:1764-1788`).
+- Registered only for production web (`src/app.js:1773-1774`). The native shells unregister any leftover worker (`src/app.js:1775-1799`).
 - Caches: `streamlined-v2` (app shell), `sl-meta` (room for push) and `sl-share` (pending share). Others are deleted on activate: `public/sw.js:6-7`, `public/sw.js:15-26`, `public/sw.js:31`
 - Fetch: network first, cache fallback, `index.html` for navigations: `public/sw.js:64-85`
-- Share target: a POST to `share-target` stores files and text and redirects to `?shared=1` (`public/sw.js:33-62`). It is declared in `public/manifest.webmanifest:36` and collected by `consumeShared` (`src/app.js:1835-1841`, `src/app.js:1909-1937`).
+- Share target: a POST to `share-target` stores files and text and redirects to `?shared=1` (`public/sw.js:33-62`). It is declared in `public/manifest.webmanifest:36` and collected by `consumeShared` (`src/app.js:1846-1852`, `src/app.js:1920-1948`).
 - Push: reads the room from `sl-meta`, fetches `/last-notify`, shows "incoming file": `public/sw.js:87-127`
 - Notification click focuses or opens the app: `public/sw.js:129-136`
 

@@ -5,7 +5,7 @@ description: Web Push endpoints and Android FCM tokens a room keeps so a closed 
 cluster: transport
 universe: live
 status: verified
-verified: 2026-12-12 @ 7614d0c
+verified: 2026-12-12 @ f9dcceb
 entity: server/cloudflare/worker.js
 ---
 
@@ -20,8 +20,9 @@ A Web Push carries no payload, so nothing about the file sits in the push servic
 ## Shape
 
 - Tables: `subs(endpoint PK, device_id, sub)` and `fcm(token PK, device_id)`: `server/cloudflare/worker.js:29-34`
-- Registered by: `subscribePush` (web shell only, needs permission, posts to `/subscribe?room=`, `src/app.js:1359-1378`) and `sendFcmToken` (Capacitor only, `src/app.js:1392-1422`). Both run on network start (`src/app.js:194-198`) and when notifications are allowed (`src/app.js:1340-1345`).
-- The room and Worker base are handed to the service worker and kept in the `sl-meta` cache: `src/app.js:1376`, `public/sw.js:87-105`
+- Registered by: `subscribePush` (web shell only, needs permission, posts to `/subscribe?room=`, `src/app.js:1364-1383`) and `sendFcmToken` (Capacitor only, `src/app.js:1403-1433`). Both run on network start (`src/app.js:195-199`) and when notifications are allowed (`src/app.js:1345-1350`).
+- Dropped by `resetPush`: it unsubscribes Web Push and unregisters the FCM token, so the push service answers 404/410 and the old room deletes the row. It runs on leave (`src/app.js:259`), before re-registering on a network switch (`src/app.js:176`), and when notifications are turned off (`src/app.js:1219`). Its body is at `src/app.js:1392-1397`.
+- The room and Worker base are handed to the service worker and kept in the `sl-meta` cache: `src/app.js:1381`, `public/sw.js:87-105`
 - On `notify`: a VAPID-signed empty push to each non-live `subs` row (`server/cloudflare/worker.js:157-177`), and FCM HTTP v1 with the file name in the body (`server/cloudflare/worker.js:181-203`)
 - Wake-up: the service worker fetches `/last-notify` and shows "incoming file": `public/sw.js:107-127`
 - The VAPID public key must match in `src/config.js:25-28` and the `wrangler.toml` vars. The private half is the `VAPID_PRIVATE` secret.
@@ -36,7 +37,7 @@ A Web Push carries no payload, so nothing about the file sits in the push servic
 
 ## If you change this
 
-- **Hits:** rotating the VAPID key invalidates every existing subscription, so change `config.js`, the `wrangler.toml` vars and the secret together. A different `/last-notify` shape breaks `public/sw.js:117-121`. Covered by `test/vapid.test.js` and `test/fcm.test.js`.
+- **Hits:** a new way to change networks must go through `resetPush`, or the old room keeps waking this device. Rotating the VAPID key invalidates every existing subscription, so change `config.js`, the `wrangler.toml` vars and the secret together. A different `/last-notify` shape breaks `public/sw.js:117-121`. Covered by `test/vapid.test.js` and `test/fcm.test.js`.
 - **Does not hit:** live devices, or transfers. A push only tells the person to open the app.
 
 ## Surfaces

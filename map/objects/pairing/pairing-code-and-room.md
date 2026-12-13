@@ -5,7 +5,7 @@ description: The six-symbol code people share, and the hashed room id the Worker
 cluster: pairing
 universe: live
 status: verified
-verified: 2026-12-12 @ 7614d0c
+verified: 2026-12-12 @ f9dcceb
 entity: src/app.js
 ---
 
@@ -21,9 +21,9 @@ The code is the shared secret: it salts the [Session key](session-key.md), the i
 
 - Code: 6 symbols from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (no 0/O/1/I). The 32-symbol alphabet divides 256, so there is no modulo bias: `src/app.js:157-158`
 - Room id: `sha256hex("streamlined:" + code).slice(0, 16)`: `src/app.js:164`
-- `state.network = { code, id, key, keys, pub, sig }`: `src/app.js:176`
-- Remembered as `sl:lastCode` to rejoin on launch, removed on leave: `src/app.js:188`, `src/app.js:252`, `src/app.js:1868-1872`
-- Join paths: a `?join=CODE` link, which asks before moving an already-linked device to another network (`src/app.js:1843-1866`); typed (`src/app.js:2001-2014`); scanned, via `codeFromScan` (`src/scan.js:17-20`, `src/app.js:1973`); and the Tauri helper's room (`src/app.js:1873-1875`)
+- `state.network = { code, id, key, keys, pub, sig }`: `src/app.js:177`
+- Remembered as `sl:lastCode` to rejoin on launch, removed on leave: `src/app.js:189`, `src/app.js:253`, `src/app.js:1879-1883`
+- Join paths: a `?join=CODE` link, which asks before moving an already-linked device to another network (`src/app.js:1854-1877`); typed (`src/app.js:2012-2025`); scanned, via `codeFromScan` (`src/scan.js:17-20`, `src/app.js:1984`); and the Tauri helper's room (`src/app.js:1884-1886`)
 - QR codes encode a link to `SITE_URL`, so any phone camera opens it: `src/config.js:14-17`
 - Over the wire: `?room=<id>` on the socket (`src/transport.js:129-132`). The Durable Object is chosen with `idFromName(room)` (`server/cloudflare/worker.js:270-284`).
 - Rate limit: 30 requests a minute per client IP on room paths (`server/cloudflare/worker.js:244-266`, `server/cloudflare/wrangler.toml`)
@@ -37,7 +37,7 @@ The code is the shared secret: it salts the [Session key](session-key.md), the i
 
 ## If you change this
 
-- **Hits:** the alphabet or length is also checked in `codeFromScan` (`src/scan.js:20`), the join check (`src/app.js:1856`), and `test/scan.test.js` / `test/qr.test.js`. Changing the room-id derivation puts updated devices in a different room from the rest. It also orphans history (`src/app.js:55`), the roster (`src/app.js:354`), saved copies (`src/app.js:932`) and push rows held by the old room's Durable Object.
+- **Hits:** the alphabet or length is also checked in `codeFromScan` (`src/scan.js:20`), the join check (`src/app.js:1867`), and `test/scan.test.js` / `test/qr.test.js`. Changing the room-id derivation puts updated devices in a different room from the rest. It also orphans history (`src/app.js:55`), the roster (`src/app.js:359`), saved copies (`src/app.js:937`) and push rows held by the old room's Durable Object.
 - **Does not hit:** [Device identity](device-identity.md), or the device id.
 
 ## Surfaces
@@ -50,4 +50,4 @@ The code is the shared secret: it salts the [Session key](session-key.md), the i
 
 ## See
 
-- Source: `src/app.js:157-201`
+- Source: `src/app.js:157-202`

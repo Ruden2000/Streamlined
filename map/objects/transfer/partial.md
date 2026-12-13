@@ -5,7 +5,7 @@ description: Bytes kept from an interrupted receive so a retry resumes instead o
 cluster: transfer
 universe: live
 status: verified
-verified: 2026-12-12 @ 7614d0c
+verified: 2026-12-12 @ f9dcceb
 entity: src/app.js
 ---
 
@@ -19,12 +19,12 @@ Retrying a large file from zero is the common complaint, so the receiver parks w
 
 ## Shape
 
-- `fid = name|size|lastModified`, computed by the sender and sent in `offer`: `src/app.js:555-558`, `src/app.js:521`
-- Entry: `{ blob, received, ordered }`: `src/state.js:31-33`, `src/app.js:764-769`
-- Stashed on watchdog timeout, decrypt failure, or a short completion: `src/app.js:710`, `src/app.js:825`, `src/app.js:868`
-- Reused by `acceptOffer`, which sends `resumeFrom = received` (`src/app.js:724-741`). The sender clamps it and starts there (`src/app.js:596`, `src/app.js:615`).
-- Deleted on success: `src/app.js:874`. Memory only, cleared on leave: `src/app.js:259`
-- Only an ordered receive is parked: an out-of-order one would keep `received` without the unfolded chunks, so resuming would skip bytes (`src/app.js:766`).
+- `fid = name|size|lastModified`, computed by the sender and sent in `offer`: `src/app.js:560-563`, `src/app.js:526`
+- Entry: `{ blob, received, ordered }`: `src/state.js:31-33`, `src/app.js:769-774`
+- Stashed on watchdog timeout, decrypt failure, or a short completion: `src/app.js:715`, `src/app.js:830`, `src/app.js:873`
+- Reused by `acceptOffer`, which sends `resumeFrom = received` (`src/app.js:729-746`). The sender clamps it and starts there (`src/app.js:601`, `src/app.js:620`).
+- Deleted on success: `src/app.js:879`. Memory only, cleared on leave: `src/app.js:264`
+- Only an ordered receive is parked: an out-of-order one would keep `received` without the unfolded chunks, so resuming would skip bytes (`src/app.js:771`).
 
 ## Connected to
 
@@ -47,4 +47,4 @@ Retrying a large file from zero is the common complaint, so the receiver parks w
 
 ## See
 
-- Source: `src/app.js:763-769`
+- Source: `src/app.js:768-774`

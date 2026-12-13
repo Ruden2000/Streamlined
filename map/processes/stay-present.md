@@ -4,7 +4,7 @@ title: Stay present
 description: Heartbeat, offline marking, and recovery after the OS suspends the app or the network changes
 universe: live
 status: verified
-verified: 2026-12-12 @ 7614d0c
+verified: 2026-12-12 @ f9dcceb
 consumes: ["../objects/pairing/roster.md", "../objects/transport/peer-transport.md"]
 produces: []
 ---
@@ -23,11 +23,11 @@ Phones freeze timers in the background, so both sides stop pinging and each wron
 
 ## Steps
 
-1. Heartbeat every 4 s: render the network pill, ping: `src/app.js:183`, `src/app.js:205-212`
-2. Mark Offline after 20 s of silence, unless inside the grace window: `src/app.js:202-220`
+1. Heartbeat every 4 s: render the network pill, ping: `src/app.js:184`, `src/app.js:206-213`
+2. Mark Offline after 20 s of silence, unless inside the grace window: `src/app.js:203-221`
 3. Link closed: Offline, kept in the roster: `src/app.js:148-152`
 4. Socket dropped: reconnect 1 s to 15 s with jitter. Before the first success, fall back to same-browser: `src/transport.js:158-195`
-5. Resume (visible, online, or socket back): skip the backoff, ping, `hello`, and set the grace window: `src/app.js:222-234`, `src/app.js:1794-1796`, `src/app.js:97`
+5. Resume (visible, online, or socket back): skip the backoff, ping, `hello`, and set the grace window: `src/app.js:223-235`, `src/app.js:1805-1807`, `src/app.js:97`
 6. A peer that restarted sends a new `offer` SDP, and the old connection is replaced: `src/transport.js:247-251`
 
 ## If you change this
@@ -44,4 +44,4 @@ Phones freeze timers in the background, so both sides stop pinging and each wron
 ## See
 
 - Objects: [Roster](../objects/pairing/roster.md), [Peer transport](../objects/transport/peer-transport.md)
-- Source: `src/app.js:202-234`, `src/transport.js:115-195`
+- Source: `src/app.js:203-235`, `src/transport.js:115-195`

@@ -5,7 +5,7 @@ description: Shared text sent to each confirmed device under its own session key
 cluster: transfer
 universe: live
 status: verified
-verified: 2026-12-12 @ 7614d0c
+verified: 2026-12-12 @ f9dcceb
 entity: src/app.js
 ---
 
@@ -19,13 +19,13 @@ Each confirmed device gets its own copy, encrypted with that pair's [Session key
 
 ## Shape
 
-- Local edit is debounced 350 ms, then sent to every sendable device: `src/app.js:1253-1260`
-- Encrypted per device: `src/app.js:1261-1269`
-- Receive: plaintext clips (1.5.0) are ignored. Without a key, the clip is held in `d.pendingClip`. Stale timestamps are dropped. The field is not overwritten while the person is typing: `src/app.js:1270-1281`
-- On confirmation the current clip is sent and any held clip opened: `src/app.js:315-322`
+- Local edit is debounced 350 ms, then sent to every sendable device: `src/app.js:1258-1265`
+- Encrypted per device: `src/app.js:1266-1274`
+- Receive: plaintext clips (1.5.0) are ignored. Without a key, the clip is held in `d.pendingClip`. Stale timestamps are dropped. The field is not overwritten while the person is typing: `src/app.js:1275-1286`
+- On confirmation the current clip is sent and any held clip opened: `src/app.js:320-327`
 - Rendered with `linkify`, which escapes first: `src/ui/Clipboard.jsx:35`, `src/util.js:39-51`
-- Not persisted. Cleared on leave: `src/app.js:255`
-- The comment at `src/app.js:1246-1248` says the Worker relays clips when the direct link is down. The code sends them with `Transport.send`, which uses only the data channel (`src/transport.js:281-287`). A device without a live peer link gets no clip until it reconnects.
+- Not persisted. Cleared on leave: `src/app.js:256`
+- The comment at `src/app.js:1251-1253` says the Worker relays clips when the direct link is down. The code sends them with `Transport.send`, which uses only the data channel (`src/transport.js:281-287`). A device without a live peer link gets no clip until it reconnects.
 
 ## Connected to
 
@@ -47,4 +47,4 @@ Each confirmed device gets its own copy, encrypted with that pair's [Session key
 
 ## See
 
-- Source: `src/app.js:1243-1286`
+- Source: `src/app.js:1248-1291`

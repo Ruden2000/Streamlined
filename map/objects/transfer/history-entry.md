@@ -5,7 +5,7 @@ description: A finished transfer kept on this device, encrypted with the network
 cluster: transfer
 universe: live
 status: verified
-verified: 2026-12-12 @ 7614d0c
+verified: 2026-12-12 @ f9dcceb
 entity: src/app.js
 ---
 
@@ -19,11 +19,11 @@ History and incidents are saved together as one encrypted blob, so one write kee
 
 ## Shape
 
-- `{ id, ts, name, size, type, dir, peer, status: "sent" | "received", scan, route, hasCopy?, savedPath?, blobB64? }`: `src/app.js:669`, `src/app.js:898`, `src/app.js:906`, `src/app.js:958`, `src/app.js:966`
-- `addHistory` assigns `id` and `ts`, puts the entry first, prunes and saves: `src/app.js:917-924`
+- `{ id, ts, name, size, type, dir, peer, status: "sent" | "received", scan, route, hasCopy?, savedPath?, blobB64? }`: `src/app.js:674`, `src/app.js:903`, `src/app.js:911`, `src/app.js:963`, `src/app.js:971`
+- `addHistory` assigns `id` and `ts`, puts the entry first, prunes and saves: `src/app.js:922-929`
 - Persisted with incidents as AES-GCM under the [Network key](../pairing/network-key.md) in `sl:hist:<roomId>`. If storage is full, the oldest inline copies are dropped and the save retried: `src/app.js:47-63`
-- Cap: `max(recentInMemory, downloadableCopies)`: `src/app.js:998-1009`. Incidents cap at 50: `src/app.js:1010-1018`
-- `blobB64` is pre-1.2 and leftover. It is read at `src/app.js:966` and capped at `src/app.js:1006-1008`.
+- Cap: `max(recentInMemory, downloadableCopies)`: `src/app.js:1003-1014`. Incidents cap at 50: `src/app.js:1015-1023`
+- `blobB64` is pre-1.2 and leftover. It is read at `src/app.js:971` and capped at `src/app.js:1011-1013`.
 
 ## Connected to
 
@@ -34,7 +34,7 @@ History and incidents are saved together as one encrypted blob, so one write kee
 
 ## If you change this
 
-- **Hits:** `loadHistory` has no migration and takes old entries as they are (`src/app.js:72`). The views are `historyView` (`src/app.js:1161-1169`) and `HistRow` (`src/ui/rows.jsx:63-87`). Changing the key or cipher empties history (see [Network key](../pairing/network-key.md)).
+- **Hits:** `loadHistory` has no migration and takes old entries as they are (`src/app.js:72`). The views are `historyView` (`src/app.js:1166-1174`) and `HistRow` (`src/ui/rows.jsx:63-87`). Changing the key or cipher empties history (see [Network key](../pairing/network-key.md)).
 - **Does not hit:** peers. History is never sent.
 
 ## Surfaces
@@ -46,4 +46,4 @@ History and incidents are saved together as one encrypted blob, so one write kee
 
 ## See
 
-- Source: `src/app.js:47-75`, `src/app.js:914-1018`
+- Source: `src/app.js:47-75`, `src/app.js:919-1023`

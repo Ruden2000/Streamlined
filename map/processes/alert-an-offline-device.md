@@ -4,7 +4,7 @@ title: Alert an offline device
 description: "One notify crosses P2P and the Worker: live peers toast, the tray helper notifies, closed apps get a push"
 universe: live
 status: verified
-verified: 2026-12-12 @ 7614d0c
+verified: 2026-12-12 @ f9dcceb
 consumes: ["../objects/transport/signalling-room.md", "../objects/transport/push-subscription.md"]
 produces: []
 ---
@@ -23,9 +23,9 @@ The devices that most need the alert have no peer link. That is why it must also
 
 ## Steps
 
-1. Raise: per send (`src/app.js:488-491`, `src/app.js:510`), or once per queued batch (`src/app.js:426-435`)
+1. Raise: per send (`src/app.js:493-496`, `src/app.js:515`), or once per queued batch (`src/app.js:431-440`)
 2. `notifyAll`: one stamp, sent on data channels and the socket: `src/transport.js:292-298`
-3. Live peers: de-duplicated by `_mid`. A toast if not the target, an OS notification if in the background: `src/transport.js:38-49`, `src/app.js:1298-1325`
+3. Live peers: de-duplicated by `_mid`. A toast if not the target, an OS notification if in the background: `src/transport.js:38-49`, `src/app.js:1303-1330`
 4. Worker: sends to every other socket including listeners: `server/cloudflare/worker.js:131-141`
 5. Tray helper: a native notification if no window is open: `src-tauri/src/lib.rs:73-90`
 6. Throttle 2 s per socket, store `lastNotify`, push to non-live rows: `server/cloudflare/worker.js:145-151`
@@ -48,4 +48,4 @@ The devices that most need the alert have no peer link. That is why it must also
 ## See
 
 - Objects: [Signalling room](../objects/transport/signalling-room.md), [Push subscription](../objects/transport/push-subscription.md)
-- Source: `src/app.js:1288-1422`
+- Source: `src/app.js:1293-1433`

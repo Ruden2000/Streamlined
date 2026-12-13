@@ -5,7 +5,7 @@ description: "Receiver-side state for a file in flight: chunks folded into a Blo
 cluster: transfer
 universe: live
 status: verified
-verified: 2026-12-12 @ 7614d0c
+verified: 2026-12-12 @ f9dcceb
 entity: src/app.js
 ---
 
@@ -15,17 +15,17 @@ An incoming file is one entry of `state.incoming`, keyed by `tid`: the bytes of 
 
 ## Why this shape
 
-A long video used to be kept as thousands of typed arrays and could take the tab down. Bytes are now folded into a disk-backed Blob every 4 MB (`src/app.js:771-785`). Decryption is async while `complete` is not, so `complete` could overtake the last chunks. Each transfer now runs its chunks on one promise chain, which `complete` waits for (`src/app.js:831-843`, `src/app.js:862`).
+A long video used to be kept as thousands of typed arrays and could take the tab down. Bytes are now folded into a disk-backed Blob every 4 MB (`src/app.js:776-790`). Decryption is async while `complete` is not, so `complete` could overtake the last chunks. Each transfer now runs its chunks on one promise chain, which `complete` waits for (`src/app.js:836-848`, `src/app.js:867`).
 
 ## Shape
 
-- `{ meta: { tid, fid, name, size, mime, from }, fid, blob, pending, pendingBytes, ordered, received, chain, _stall }`: `src/app.js:725-733`, `src/app.js:838`, `src/app.js:707`
-- Accept picks up any [Partial](partial.md) for the same `fid`: `src/app.js:721-743`
-- Only chunks from the device that offered the file count: `src/app.js:837`, `src/app.js:861`
-- An out-of-order chunk switches the transfer to keep-everything-and-sort: `src/app.js:801`, `src/app.js:788-796`
-- Watchdog: 45 s without a chunk fails the receive and keeps the bytes: `src/app.js:702-715`
-- Size check: `received` must equal the offered size, or the receive fails. A short file is stashed for resume. The sender gets the `reason` (`src/app.js:865-873`).
-- The receiver scans the rebuilt file again, then sends `received`: `src/app.js:877-891`
+- `{ meta: { tid, fid, name, size, mime, from }, fid, blob, pending, pendingBytes, ordered, received, chain, _stall }`: `src/app.js:730-738`, `src/app.js:843`, `src/app.js:712`
+- Accept picks up any [Partial](partial.md) for the same `fid`: `src/app.js:726-748`
+- Only chunks from the device that offered the file count: `src/app.js:842`, `src/app.js:866`
+- An out-of-order chunk switches the transfer to keep-everything-and-sort: `src/app.js:806`, `src/app.js:793-801`
+- Watchdog: 45 s without a chunk fails the receive and keeps the bytes: `src/app.js:707-720`
+- Size check: `received` must equal the offered size, or the receive fails. A short file is stashed for resume. The sender gets the `reason` (`src/app.js:870-878`).
+- The receiver scans the rebuilt file again, then sends `received`: `src/app.js:882-896`
 
 ## Connected to
 
@@ -44,8 +44,8 @@ A long video used to be kept as thousands of typed arrays and could take the tab
 | Surface | Role |
 |---|---|
 | receiver code | writes |
-| download box (UI) | shows progress (`src/app.js:746-760`, drawn at `src/ui/App.jsx:124`) |
+| download box (UI) | shows progress (`src/app.js:751-765`, drawn at `src/ui/App.jsx:124`) |
 
 ## See
 
-- Source: `src/app.js:673-912`
+- Source: `src/app.js:678-917`

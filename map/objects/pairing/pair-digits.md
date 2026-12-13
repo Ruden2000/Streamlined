@@ -5,7 +5,7 @@ description: Six digits both devices show for a pair, built from the two identit
 cluster: pairing
 universe: live
 status: verified
-verified: 2026-12-12 @ 7614d0c
+verified: 2026-12-12 @ f9dcceb
 entity: src/crypto.js
 ---
 
@@ -20,10 +20,10 @@ The digits are built from the two identities and the pairing code, not from the 
 ## Shape
 
 - `SHA-256("streamlined-pair-v1|" + code + "|" + sorted identity pubs)`, first three bytes mod 1,000,000, zero-padded: `src/crypto.js:97-104`
-- Computed next to the session key: `src/app.js:295-298`. Stored as `d.digits` and `d.digitsFor = peer.ik`: `src/app.js:302-303`
+- Computed next to the session key: `src/app.js:300-303`. Stored as `d.digits` and `d.digitsFor = peer.ik`: `src/app.js:307-308`
 - Shown with Match / Don't match buttons while online and unconfirmed: `src/ui/Devices.jsx:35-45`
-- Match: `pinnedIk = digitsFor`, `verified` once a session key exists, and the roster is saved: `src/app.js:332-340`
-- Don't match: the identity goes into `rejectedIdentities` for this process only (a restart undoes a mis-tap). The digits clear and the pair stays unusable: `src/app.js:342-350`, `src/app.js:305-306`
+- Match: `pinnedIk = digitsFor`, `verified` once a session key exists, and the roster is saved: `src/app.js:337-345`
+- Don't match: the identity goes into `rejectedIdentities` for this process only (a restart undoes a mis-tap). The digits clear and the pair stays unusable: `src/app.js:347-355`, `src/app.js:310-311`
 
 ## Connected to
 
@@ -46,4 +46,4 @@ The digits are built from the two identities and the pairing code, not from the 
 
 ## See
 
-- Source: `src/crypto.js:97-104`, `src/app.js:332-350`
+- Source: `src/crypto.js:97-104`, `src/app.js:337-355`

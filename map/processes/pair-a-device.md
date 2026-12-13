@@ -4,7 +4,7 @@ title: Pair a device
 description: Join a network by code, swap signed session keys, compare six digits once, and pin the peer
 universe: live
 status: verified
-verified: 2026-12-12 @ 7614d0c
+verified: 2026-12-12 @ f9dcceb
 consumes: ["../objects/pairing/pairing-code-and-room.md", "../objects/pairing/device-identity.md", "../objects/pairing/device-profile.md"]
 produces: ["../objects/pairing/session-key.md", "../objects/pairing/pair-digits.md", "../objects/pairing/roster.md"]
 ---
@@ -23,16 +23,16 @@ The obvious shortcut is to trust whoever knows the code. The code travels in lin
 
 ## Steps
 
-1. Get the code: `?join=` (asks before switching networks), typed, scanned, or the helper's room: `src/app.js:1843-1875`, `src/app.js:2001-2014`
-2. `startNetwork`: hash the room id, derive the [Network key](../objects/pairing/network-key.md), make the session keypair, load the identity once, sign: `src/app.js:160-176`
-3. Connect: fetch ICE servers, open the room socket, mesh with the peers already there: `src/app.js:177`, `src/transport.js:120-152`, `src/transport.js:197-228`
-4. Restore the roster as offline entries and start the 4 s heartbeat: `src/app.js:179-183`
-5. A link opens: send `hello` carrying `pk`, `ik` and `sig`. The peer answers `welcome`: `src/app.js:142-147`, `src/app.js:376-380`
-6. `registerDevice` whitelists the profile, and a new `pk` resets the pair's trust: `src/app.js:265-281`
-7. `establishSession`: verify the signature, derive the session key and digits, and compare with `pinnedIk`: `src/app.js:286-313`
-8. Already pinned: the pair is verified at once, and the outbox and clipboard flush: `src/app.js:304`, `src/app.js:311`, `src/app.js:315-322`
-9. Not pinned: the person compares the digits. Match pins and saves; Don't match rejects until restart: `src/app.js:332-350`
-10. Desktop: hand the room to the tray helper. Web: subscribe to push. Android: register FCM: `src/app.js:189-198`
+1. Get the code: `?join=` (asks before switching networks), typed, scanned, or the helper's room: `src/app.js:1854-1886`, `src/app.js:2012-2025`
+2. `startNetwork`: hash the room id, derive the [Network key](../objects/pairing/network-key.md), make the session keypair, load the identity once, sign: `src/app.js:160-177`
+3. Connect: fetch ICE servers, open the room socket, mesh with the peers already there: `src/app.js:178`, `src/transport.js:120-152`, `src/transport.js:197-228`
+4. Restore the roster as offline entries and start the 4 s heartbeat: `src/app.js:180-184`
+5. A link opens: send `hello` carrying `pk`, `ik` and `sig`. The peer answers `welcome`: `src/app.js:142-147`, `src/app.js:381-385`
+6. `registerDevice` whitelists the profile, and a new `pk` resets the pair's trust: `src/app.js:270-286`
+7. `establishSession`: verify the signature, derive the session key and digits, and compare with `pinnedIk`: `src/app.js:291-318`
+8. Already pinned: the pair is verified at once, and the outbox and clipboard flush: `src/app.js:309`, `src/app.js:316`, `src/app.js:320-327`
+9. Not pinned: the person compares the digits. Match pins and saves; Don't match rejects until restart: `src/app.js:337-355`
+10. Desktop: hand the room to the tray helper. Web: subscribe to push. Android: register FCM: `src/app.js:190-199`
 
 ## If you change this
 
@@ -50,4 +50,4 @@ The obvious shortcut is to trust whoever knows the code. The code travels in lin
 ## See
 
 - Objects: [Pairing code and room](../objects/pairing/pairing-code-and-room.md), [Device identity](../objects/pairing/device-identity.md), [Session key](../objects/pairing/session-key.md)
-- Source: `src/app.js:154-369`
+- Source: `src/app.js:154-374`
