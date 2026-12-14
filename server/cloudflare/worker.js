@@ -155,10 +155,10 @@ export class SignalingRoom {
   // Send a payloadless Web Push to every subscribed device except the sender
   // and devices already live on a socket (they got the in-band notify).
   async _pushToSubs(senderId, liveIds, note) {
-    if (!this.env.VAPID_PRIVATE || !this.env.VAPID_PUBLIC) return;
+    if (!this.env.VAPID_PRIVATE || !this.env.VAPID_PUBLIC || !this.env.VAPID_SUBJECT) return;
     const live = new Set([senderId, ...liveIds]);
     const rows = this.state.storage.sql.exec("SELECT endpoint, device_id, sub FROM subs").toArray();
-    const subject = this.env.VAPID_SUBJECT || "mailto:ray.yabardental@gmail.com";
+    const subject = this.env.VAPID_SUBJECT;
     for (const row of rows) {
       if (live.has(row.device_id)) continue;
       let sub;

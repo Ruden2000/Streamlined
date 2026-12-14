@@ -581,7 +581,7 @@ function rateText(t) {
   const left = Math.max(0, (t.size || 0) - (t.dir === "sent" ? (t.sent || 0) : Math.round(((t.progress || 0) / 100) * (t.size || 0))));
   const eta = left / t.speed;
   return fmtBytes(t.speed) + "/s" + (eta > 1 && isFinite(eta) ? " · " + fmtDuration(eta) + " left" : "");
-}          // repaint roughly every 256 KB of payload
+}
 
 // Mark a send as failed but KEEP the file in memory so "Retry" can resend it.
 function failTransfer(tid, reason) {
