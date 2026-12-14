@@ -36,6 +36,15 @@ jobs:
           body: |
             ## Streamlined ${{ github.ref_name }}
 
+            ### Fixed in 1.6.1
+            - **Adding files could stop halfway.** If a file arrived while Streamlined was asking you to rename a photo, the rename question vanished and the rest of your files were never added. The incoming file now waits until you answer, and later incoming files keep appearing.
+            - **Accepting a file late left a stuck download.** If you accepted after the sender had given up and pressed Retry, the download sat waiting for 45 seconds before failing. It now ends at once, and the retried copy arrives as normal.
+            - **A second iPhone or iPad showed "A file was shared with you"** instead of the file's name when both were closed. Each device now gets the name. As before, the name is deleted from the server the moment the device collects it.
+            - **Leaving a network now cleans up**: waiting offers, an open incoming-file question and old download boxes close, and the network you left stops sending you alerts.
+            - **Sending to a device that isn't confirmed here** now fails with a clear reason instead of sitting at "sending".
+
+            ## 1.6.0
+
             ### New look
             - **Rebuilt as a frosted-glass dashboard**, in dark or light (switch it from the top bar). Overview puts Send, what's moving now, who's online, today's totals and the synced clipboard on one screen, with a list of the last 24 hours below.
             - **Search your transfers** from the top bar.
