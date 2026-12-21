@@ -109,9 +109,12 @@ Over 900px, `App` renders `DeskShell` (`src/ui/desk/`) instead of the glass tree
 - **Accent**: red marks the primary action, the active nav item, the chosen send target and an On toggle. Blue stays only on the chart's sent series.
 - **Shell**: a 64px header (logo, wordmark, network pill, theme button), a 232px sidebar (Workspace: Overview, Devices, Transfers, Clipboard; then Settings, Security & privacy; This device pinned at the bottom), and the main column, which scrolls on its own, with a max width of 1320px.
 - **Overview**: Send files (target picker, drop zone with Ctrl+V and Ctrl+O hints, Choose files, Send folder) beside Linked devices. Dropping files on an online device row, or its Send to button, sends straight to that device. This is Quick Send (`sendFilesTo` in `app.js`). Recent activity covers the last 24 hours.
-- **Devices**: a network map (this device on the left, linked devices on the right, a line per online device with Direct or Relay on the selected one) over a details card (Connection, Verification, Receiving from it, Trust, Forget device).
+- **Devices**: a network map (this device on the left, linked devices on the right, a line per online device with Direct or Relay on the selected one) over a details card (Connection, Verification, Receiving from it, then Device settings: accept files automatically, share clipboard, save to its own folder in the Windows app; then Forget device).
 - **Transfers**: active transfers with speed, time left after 3% and resumed-from, then searchable history grouped by day, then the stats.
-- **Clipboard**: the editor, the sync chip, links found in the text, Clear and Copy text, and Sync destinations.
+- **Clipboard**: the editor, the sync chip, links found in the text, Clear and Copy text, Sync destinations with a sharing switch per device, and Clipboard history, which is off until switched on.
+- **Send target**: the device picked in "To" is remembered across restarts (`settings.lastTarget`), and falls back to the first available device when it is gone.
+- **Quick send** (Windows tray): opens the same window at 420×640 in the corner above the tray, which shows the compact layout on Overview. Show Streamlined puts it back to 1200×760.
+- **Scrollbars**: thin and in the stroke colour, so WebView2's default grey bar doesn't show.
 - **Narrow desktop**: under 1180px the two-column cards stack. Under 1080px the sidebar becomes a 72px icon rail.
 - **Motion**: the nav indicator slides (layoutId, 180ms), map lines draw in (220ms), live bars carry a travelling glint, and a just-finished history row's chip pops once. All of it is off under reduced motion.
 

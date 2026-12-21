@@ -50,7 +50,7 @@ async function saveHistory() {
   // copies one at a time and retry, so metadata always survives.
   for (;;) {
     try {
-      const payload = JSON.stringify({ history: state.history, incidents: state.incidents });
+      const payload = JSON.stringify({ history: state.history, incidents: state.incidents, clips: state.clips });
       const enc = await Crypto.encrypt(state.network.key, new TextEncoder().encode(payload));
       localStorage.setItem("sl:hist:" + state.network.id, JSON.stringify(enc));
       return;
@@ -65,13 +65,14 @@ async function loadHistory() {
   if (!state.network || !Crypto.ok) return;
   try {
     const raw = localStorage.getItem("sl:hist:" + state.network.id);
-    if (!raw) { state.history = []; state.incidents = []; return; }
+    if (!raw) { state.history = []; state.incidents = []; state.clips = []; return; }
     const { iv, ct } = JSON.parse(raw);
     const pt = await Crypto.decrypt(state.network.key, iv, ct);
     const obj = JSON.parse(new TextDecoder().decode(pt));
     state.history = obj.history || [];
     state.incidents = obj.incidents || [];
-  } catch (e) { console.warn("history load failed", e); state.history = []; state.incidents = []; }
+    state.clips = Array.isArray(obj.clips) ? obj.clips.filter((c) => c && typeof c.text === "string") : [];
+  } catch (e) { console.warn("history load failed", e); state.history = []; state.incidents = []; state.clips = []; }
 }
 
 /* ====================================================================
@@ -262,7 +263,7 @@ function leaveNetwork() {
   ui.dlboxes = [];
   state.network = null; state.devices.clear(); state.transfers.clear(); state.incoming.clear();
   state.outbox = []; state.partials.clear();
-  state.history = []; state.incidents = [];
+  state.history = []; state.incidents = []; state.clips = [];
   emit();
   toast("good", "Left network", "This device is no longer linked.");
 }
@@ -320,7 +321,7 @@ async function establishSession(peerId, peer) {
 /* A device just became usable: drain the queue and swap clipboards. */
 function onConfirmed(d) {
   flushOutbox();
-  if (state.clip.text) sendClip([d.id]);
+  if (state.clip.text && clipShared(d.id)) sendClip([d.id]);
   const held = d.pendingClip;
   d.pendingClip = null;
   if (held) onClip(held);
@@ -926,7 +927,7 @@ async function onComplete(msg) {
   // deliverFile falls back to a normal download when the folder write can't
   // happen (too large, folder gone), so the file is never left nowhere.
   if (state.settings.saveFolder && folderSaveAvailable()) {
-    deliverFile(blob, msg.name).then((res) => {
+    deliverFile(blob, ownFolderFor(rec.from) + msg.name).then((res) => {
       if (res.path) { entry.savedPath = res.path; saveHistory(); emit(); }
     });
   } else if (state.settings.autoSave) saveBlobToDisk(blob, msg.name);
@@ -1093,6 +1094,14 @@ async function saveToFolder(blob, name) {
   } catch (e) { console.warn("folder save failed", e); return null; }
 }
 
+function ownFolderFor(id) {
+  if (!(state.settings.ownFolder || []).includes(id)) return "";
+  let n = deviceName(id).replace(/[<>:"/\\|?*\u0000-\u001f]/g, "").replace(/[. ]+$/, "").trim();
+  if (!n) n = "Device";
+  if (/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(n)) n += " device";
+  return n + "/";
+}
+
 /* Put a received file wherever the user asked for it. */
 async function deliverFile(blob, name) {
   const path = await saveToFolder(blob, name);
@@ -1175,9 +1184,14 @@ function targetOptions() {
 }
 function currentTarget() {
   const opts = targetOptions();
-  return opts.some((o) => o.id === ui.sendTarget) ? ui.sendTarget : (opts[0] ? opts[0].id : "");
+  const want = ui.sendTarget || state.settings.lastTarget;
+  return opts.some((o) => o.id === want) ? want : (opts[0] ? opts[0].id : "");
 }
-function chooseTarget(id) { ui.sendTarget = id; emit(); }
+function chooseTarget(id) {
+  ui.sendTarget = id;
+  state.settings.lastTarget = id; saveSettings();
+  emit();
+}
 
 const DAY_MS = 24 * 3600 * 1000;
 const RECENT_MAX = 8;
@@ -1232,6 +1246,7 @@ async function setSetting(key, value) {
   if (key === "recentInMemory") pruneHistory();
   if (key === "downloadableCopies") { pruneHistory(); pruneCopies(); }
   if (key === "scanning" && !value) toast("warn", "Scanning disabled", "Outgoing files will not be checked. Not recommended.");
+  if (key === "clipHistory") { if (value) recordClip(state.clip); else state.clips = []; saveHistory(); }
   if (key === "autoSave" && value) toast("good", "Auto-save on", "Received files go straight to your Downloads folder.");
   emit();
   if (key === "notifications") {
@@ -1279,8 +1294,37 @@ function setClipLocal(text) {
   renderClipView(false);
   clearTimeout(_clipTimer);
   _clipTimer = setTimeout(() => {
-    if (state.network) sendClip([...state.devices.values()].filter(canSendTo).map((d) => d.id));
+    if (state.network) sendClip(clipPeers());
+    recordClip(state.clip);
   }, 350);  // debounce: one broadcast per pause in typing, not per keystroke
+}
+function clipShared(id) { return !(state.settings.clipOff || []).includes(id); }
+function clipPeers() { return [...state.devices.values()].filter((d) => canSendTo(d) && clipShared(d.id)).map((d) => d.id); }
+
+const CLIPS_MAX = 20;
+const CLIP_MERGE_MS = 60 * 1000;
+function recordClip(c) {
+  if (!state.settings.clipHistory || !state.network || !c.text.trim()) return;
+  const top = state.clips[0];
+  if (top && top.text === c.text) return;
+  const edited = top && (c.text.startsWith(top.text) || top.text.startsWith(c.text));
+  if (edited && top.fromName === c.fromName && c.ts - top.ts < CLIP_MERGE_MS) state.clips.shift();
+  state.clips = state.clips.filter((x) => x.text !== c.text);
+  state.clips.unshift({ text: c.text.slice(0, 20000), ts: c.ts, fromName: c.fromName });
+  state.clips.length = Math.min(state.clips.length, CLIPS_MAX);
+  saveHistory(); emit();
+}
+function reuseClip(ts) {
+  const c = state.clips.find((x) => x.ts === ts);
+  if (c) setClipLocal(c.text);
+}
+function forgetClip(ts) { state.clips = state.clips.filter((x) => x.ts !== ts); saveHistory(); emit(); }
+function clearClips() { state.clips = []; saveHistory(); emit(); }
+function toggleDevicePref(key, id) {
+  const list = state.settings[key] || [];
+  state.settings[key] = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+  saveSettings(); emit();
+  if (key === "clipOff" && clipShared(id) && state.clip.text) sendClip([id]);
 }
 async function sendClip(ids) {
   const body = new TextEncoder().encode(JSON.stringify({ text: state.clip.text, ts: state.clip.ts, fromName: state.clip.fromName }));
@@ -1294,6 +1338,7 @@ async function sendClip(ids) {
 async function onClip(msg) {
   const d = state.devices.get(msg._from);
   if (!d || typeof msg.ct !== "string") return;   // plaintext clips (1.5.0) are ignored
+  if (!clipShared(d.id)) return;
   const key = keyForPeer(msg._from);
   if (!key) { d.pendingClip = msg; return; }       // opened once this device is confirmed
   try { msg = JSON.parse(new TextDecoder().decode(await Crypto.decrypt(key, msg.iv, msg.ct))); }
@@ -1302,6 +1347,7 @@ async function onClip(msg) {
   if (msg.ts && state.clip.ts && msg.ts <= state.clip.ts) return;   // stale update
   state.clip = { text: msg.text, ts: msg.ts || Date.now(), fromName: msg.fromName || "" };
   renderClipView(true);
+  recordClip(state.clip);
 }
 function renderClipView(remote) { ui.clipFrom = remote; emit(); }
 function openLink(url) {
@@ -1601,6 +1647,7 @@ function dismissModal() {
 }
 
 function setActiveTab(name) { ui.tab = name; emit(); }
+if (typeof window !== "undefined") window.__slQuick = () => setActiveTab("overview");
 
 let _toastId = 0;
 function toast(kind, title, msg) {
@@ -2052,7 +2099,7 @@ export {
   state, ui, MAX_DEVICES, APP_VERSION, DAY_MS, peerRoute, isLive,
   deviceName, sortedDevices, canSendTo, countActive, isTrusted, hasCopy, rateText, folderSaveAvailable, scanSupported,
   targetOptions, currentTarget, chooseTarget, historyView, setHistQuery,
-  sendSelected, sendFilesTo, addFiles, filesFromDrop, withPathName, removeSelected, clearSelected,
+  sendSelected, sendFilesTo, addFiles, reuseClip, forgetClip, clearClips, toggleDevicePref, clipShared, ownFolderFor, filesFromDrop, withPathName, removeSelected, clearSelected,
   removeQueued, dismissTransfer, retryTransfer,
   confirmPair, toggleTrust, forgetDevice, leaveNetwork,
   previewHistory, closePreview, downloadHistory, downloadMany, openSaved, revealSaved,

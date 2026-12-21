@@ -5,6 +5,8 @@ const sent = [];
 
 beforeAll(async () => {
   globalThis.document = { readyState: "loading", addEventListener() {} };
+  const mem = new Map();
+  globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
   app = await import("../src/app.js");
   app.state.device = { id: "me", name: "Me", type: "desktop" };
   app.Transport.active = { send: (m) => sent.push(m), notifyAll() {}, sendRaw: () => false, bufferedAmount: () => 0, isLive: () => true };
@@ -96,5 +98,61 @@ describe("quick send to one device", () => {
     expect(offers).toEqual([expect.objectContaining({ _to: "q", name: "report.txt" })]);
     expect(app.state.selected).toEqual([keep]);
     app.state.selected = [];
+  });
+});
+
+describe("desktop preferences", () => {
+  it("remembers the chosen send target and falls back when it is gone", () => {
+    app.state.devices.set("q", { id: "q", name: "Q", online: true, verified: true });
+    app.state.devices.set("r", { id: "r", name: "R", online: true, verified: true });
+    app.chooseTarget("r");
+    app.ui.sendTarget = null;
+    expect(app.state.settings.lastTarget).toBe("r");
+    expect(app.currentTarget()).toBe("r");
+    app.state.devices.delete("r");
+    expect(app.currentTarget()).toBe("q");
+    app.state.settings.lastTarget = null;
+  });
+
+  it("ignores clipboard text from a device the clipboard is not shared with", async () => {
+    app.state.devices.set("c", { id: "c", name: "C", online: true, verified: true });
+    app.toggleDevicePref("clipOff", "c");
+    await app.handleMessage({ type: "clip", _from: "c", iv: "x", ct: "y" });
+    expect(app.state.devices.get("c").pendingClip).toBeUndefined();
+    app.toggleDevicePref("clipOff", "c");
+    expect(app.clipShared("c")).toBe(true);
+  });
+
+  it("keeps clipboard history only when it is switched on, merging quick edits", async () => {
+    const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    app.state.network = { id: "n1", code: "ABC", key };
+    app.state.clips = [];
+    app.setClipLocal("first");
+    await new Promise((r) => setTimeout(r, 400));
+    expect(app.state.clips).toEqual([]);
+    await app.setSetting("clipHistory", true);
+    expect(app.state.clips.map((c) => c.text)).toEqual(["first"]);
+    app.setClipLocal("first draft");
+    await new Promise((r) => setTimeout(r, 400));
+    expect(app.state.clips.map((c) => c.text)).toEqual(["first draft"]);
+    app.setClipLocal("something else");
+    await new Promise((r) => setTimeout(r, 400));
+    expect(app.state.clips.map((c) => c.text)).toEqual(["something else", "first draft"]);
+    await app.setSetting("clipHistory", false);
+    expect(app.state.clips).toEqual([]);
+    app.state.network = null;
+    app.state.clip = { text: "", ts: 0, fromName: "" };
+  });
+
+  it("files a device's downloads under a safe folder name only when asked", () => {
+    app.state.devices.set("f", { id: "f", name: "../Bob: phone?. ", online: true, verified: true });
+    expect(app.ownFolderFor("f")).toBe("");
+    app.toggleDevicePref("ownFolder", "f");
+    expect(app.ownFolderFor("f")).toBe("..Bob phone/");
+    app.state.devices.get("f").name = "CON";
+    expect(app.ownFolderFor("f")).toBe("CON device/");
+    app.state.devices.get("f").name = "...";
+    expect(app.ownFolderFor("f")).toBe("Device/");
+    app.toggleDevicePref("ownFolder", "f");
   });
 });

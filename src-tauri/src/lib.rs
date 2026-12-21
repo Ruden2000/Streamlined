@@ -24,6 +24,12 @@ static QUITTING: AtomicBool = AtomicBool::new(false);
 // true when launched by the OS at sign-in (--hidden): the webview boots just
 // long enough to hand the room to the helper, then retires to the tray.
 static LAUNCHED_HIDDEN: AtomicBool = AtomicBool::new(false);
+static QUICK_MODE: AtomicBool = AtomicBool::new(false);
+
+const FULL_W: f64 = 1200.0;
+const FULL_H: f64 = 760.0;
+const QUICK_W: f64 = 420.0;
+const QUICK_H: f64 = 640.0;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -563,11 +569,15 @@ fn show_main(app: &AppHandle) {
         // restore rather than spawn: unminimize first, or a minimized window
         // "shows" without ever appearing.
         let _ = w.unminimize();
+        if QUICK_MODE.swap(false, Ordering::Relaxed) {
+            let _ = w.set_size(tauri::LogicalSize::new(FULL_W, FULL_H));
+            let _ = w.center();
+        }
         let _ = w.show();
         let _ = w.set_focus();
     } else if WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
         .title("Streamlined")
-        .inner_size(1200.0, 760.0)
+        .inner_size(FULL_W, FULL_H)
         .min_inner_size(380.0, 560.0)
         .build()
         .is_ok()
@@ -576,6 +586,41 @@ fn show_main(app: &AppHandle) {
         // handler, otherwise closing it a second time bypasses the tray logic.
         attach_close_to_tray(app);
     }
+    WINDOW_VISIBLE.store(true, Ordering::Relaxed);
+}
+
+fn show_quick(app: &AppHandle) {
+    LAUNCHED_HIDDEN.store(false, Ordering::Relaxed);
+    let w = match app.get_webview_window("main") {
+        Some(w) => w,
+        None => match WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+            .title("Streamlined")
+            .inner_size(QUICK_W, QUICK_H)
+            .min_inner_size(380.0, 560.0)
+            .visible(false)
+            .build()
+        {
+            Ok(w) => {
+                attach_close_to_tray(app);
+                w
+            }
+            Err(_) => return,
+        },
+    };
+    QUICK_MODE.store(true, Ordering::Relaxed);
+    let _ = w.unminimize();
+    let _ = w.unmaximize();
+    let _ = w.set_size(tauri::LogicalSize::new(QUICK_W, QUICK_H));
+    if let (Ok(Some(m)), Ok(outer)) = (w.current_monitor(), w.outer_size()) {
+        let area = m.work_area();
+        let margin = (12.0 * m.scale_factor()) as i32;
+        let x = area.position.x + area.size.width as i32 - outer.width as i32 - margin;
+        let y = area.position.y + area.size.height as i32 - outer.height as i32 - margin;
+        let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
+    }
+    let _ = w.eval("window.__slQuick && window.__slQuick()");
+    let _ = w.show();
+    let _ = w.set_focus();
     WINDOW_VISIBLE.store(true, Ordering::Relaxed);
 }
 
@@ -640,16 +685,18 @@ pub fn run() {
 
             let handle = app.handle();
 
-            // tray with Show / Quit
+            // tray with Quick send / Show / Quit
+            let quick_item = MenuItem::with_id(app, "quick", "Quick send", true, None::<&str>)?;
             let show_item = MenuItem::with_id(app, "show", "Show Streamlined", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+            let menu = Menu::with_items(app, &[&quick_item, &show_item, &quit_item])?;
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .tooltip("Streamlined")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
+                    "quick" => show_quick(app),
                     "show" => show_main(app),
                     "quit" => {
                         QUITTING.store(true, Ordering::Relaxed);

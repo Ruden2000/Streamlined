@@ -1,11 +1,12 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { state, sortedDevices, canSendTo, isTrusted, confirmPair, toggleTrust, forgetDevice, leaveNetwork, openLinkModal, sendFilesTo } from "../../app.js";
-import { Tile, Empty, EASE, ROUTE_LABEL, ROUTE_TITLE } from "../parts.jsx";
+import { state, sortedDevices, canSendTo, isTrusted, confirmPair, toggleTrust, forgetDevice, leaveNetwork, openLinkModal, sendFilesTo, clipShared, toggleDevicePref, folderSaveAvailable, ownFolderFor } from "../../app.js";
+import { Tile, Empty, Toggle, EASE, ROUTE_LABEL, ROUTE_TITLE } from "../parts.jsx";
+import { Row } from "../Settings.jsx";
 import { IconPlus, IconLink, IconSend, DeviceIcon } from "../icons.jsx";
 import { PaneHead, CardHead, devStatus, TYPE_LABEL } from "./common.jsx";
 
-const ROW = 64, GAP = 12;
+const ROW = 64, GAP = 12, ME_H = 132;
 
 function useWidth() {
   const ref = useRef(null);
@@ -22,9 +23,11 @@ function useWidth() {
 function NetworkMap({ me, others, sel, onSel }) {
   const [box, w] = useWidth();
   const n = Math.max(others.length, 1);
-  const h = n * ROW + (n - 1) * GAP;
+  const list = n * ROW + (n - 1) * GAP;
+  const h = Math.max(list, ME_H);
+  const top = (h - list) / 2;
   const mid = h / 2;
-  const y = (i) => i * (ROW + GAP) + ROW / 2;
+  const y = (i) => top + i * (ROW + GAP) + ROW / 2;
   const si = others.findIndex((d) => d.id === sel);
   const sd = others[si];
   const sRoute = sd && sd.online ? devStatus(sd).route : null;
@@ -56,7 +59,7 @@ function NetworkMap({ me, others, sel, onSel }) {
           </svg>
           {sRoute && ROUTE_LABEL[sRoute] && <span className="dk-wire-label" style={{ top: (mid + y(si)) / 2 }}>{ROUTE_LABEL[sRoute]} link</span>}
         </div>
-        <div className="dk-nodes" role="group" aria-label="Linked devices">
+        <div className="dk-nodes" role="group" aria-label="Linked devices" style={{ paddingTop: top }}>
           {others.length ? others.map((d) => {
             const s = devStatus(d);
             return (
@@ -111,15 +114,34 @@ function Details({ d, onSend }) {
           <dd>{receiving}<small>{state.settings.autoAccept ? "Auto-accept is on in Settings." : trusted ? "Trusted devices send without a prompt." : "Trust it to skip the prompt."}</small></dd>
         </div>
       </dl>
+      {!s.confirming && !d.banned && !d.rejected && <DevicePrefs d={d} trusted={trusted} />}
       <div className="dk-detail-acts">
-        {!s.confirming && !d.banned && !d.rejected && (
-          <button className="btn" aria-pressed={trusted} onClick={() => toggleTrust(d.id)}>{trusted ? "Stop trusting" : "Trust this device"}</button>
-        )}
         {d.online
           ? <span className="dk-hint">To forget this device, wait until it's offline.</span>
           : <button className="btn danger" title={"Remove " + d.name + " from this network"} onClick={() => forgetDevice(d.id)}>Forget device</button>}
       </div>
     </Tile>
+  );
+}
+
+function DevicePrefs({ d, trusted }) {
+  const folder = ownFolderFor(d.id);
+  const own = (state.settings.ownFolder || []).includes(d.id);
+  const canFolder = folderSaveAvailable() && !!state.settings.saveFolder;
+  return (
+    <section className="dk-prefs" aria-labelledby="dkPrefsTitle">
+      <h3 id="dkPrefsTitle" className="dk-label">Device settings</h3>
+      <Row label="Accept files automatically" desc={state.settings.autoAccept ? "Auto-accept is on for every device in Settings." : "Files from " + d.name + " arrive without asking first."}>
+        <Toggle on={trusted || !!state.settings.autoAccept} disabled={!!state.settings.autoAccept} label={"Accept files from " + d.name + " automatically"} onChange={() => toggleTrust(d.id)} />
+      </Row>
+      <Row label="Share clipboard" desc={"Synced clipboard text goes to and comes from " + d.name + "."}>
+        <Toggle on={clipShared(d.id)} label={"Share the clipboard with " + d.name} onChange={() => toggleDevicePref("clipOff", d.id)} />
+      </Row>
+      <Row label="Save to its own folder"
+        desc={!folderSaveAvailable() ? "Available in the Windows app." : !state.settings.saveFolder ? "Choose a save folder in Settings first." : own ? "Files go into " + folder.slice(0, -1) + " inside your save folder." : "Files from " + d.name + " go into a folder named after it."}>
+        {folderSaveAvailable() && <Toggle on={own && canFolder} disabled={!canFolder} label={"Save files from " + d.name + " to their own folder"} onChange={() => toggleDevicePref("ownFolder", d.id)} />}
+      </Row>
+    </section>
   );
 }
 

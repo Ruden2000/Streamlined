@@ -19,12 +19,14 @@ Each confirmed device gets its own copy, encrypted with that pair's [Session key
 
 ## Shape
 
-- Local edit is debounced 350 ms, then sent to every sendable device: `src/app.js:1258-1265`
-- Encrypted per device: `src/app.js:1266-1274`
-- Receive: plaintext clips (1.5.0) are ignored. Without a key, the clip is held in `d.pendingClip`. Stale timestamps are dropped. The field is not overwritten while the person is typing: `src/app.js:1275-1286`
-- On confirmation the current clip is sent and any held clip opened: `src/app.js:320-327`
+- Local edit is debounced 350 ms, then sent to every sendable device the clipboard is shared with: `src/app.js:1292-1302`
+- Sharing is per device. `settings.clipOff` lists devices that neither get nor send clips; `clipShared` checks it on send, on confirmation and on receive: `src/app.js:1301-1302`, `src/app.js:1323-1328`
+- Encrypted per device: `src/app.js:1329-1337`
+- Receive: plaintext clips (1.5.0) are ignored, and so are clips from a device the clipboard is not shared with. Without a key, the clip is held in `d.pendingClip`. Stale timestamps are dropped. The field is not overwritten while the person is typing: `src/app.js:1338-1351`
+- On confirmation the current clip is sent, if shared, and any held clip opened: `src/app.js:322-329`
 - Rendered with `linkify`, which escapes first: `src/ui/Clipboard.jsx:35`, `src/util.js:39-51`. The desktop pane keeps the text in a textarea and lists only `http(s)://` matches as buttons that call `openLink`: `src/ui/desk/Clipboard.jsx:8,42-46`
-- Not persisted. Cleared on leave: `src/app.js:256`
+- The live clip is not persisted, and is cleared on leave: `src/app.js:257`
+- Opt-in history (`settings.clipHistory`, off by default): up to 20 past clips in `state.clips`, saved inside the encrypted history blob with transfer history: `src/app.js:53`, `src/app.js:74`. `recordClip` folds an edit of the newest entry from the same device made within a minute into that entry: `src/app.js:1304-1318`. Turning it off empties the list: `src/app.js:1249`
 - The comment at `src/app.js:1251-1253` says the Worker relays clips when the direct link is down. The code sends them with `Transport.send`, which uses only the data channel (`src/transport.js:281-287`). A device without a live peer link gets no clip until it reconnects.
 
 ## Connected to
@@ -37,7 +39,8 @@ Each confirmed device gets its own copy, encrypted with that pair's [Session key
 ## If you change this
 
 - **Hits:** the `clip { iv, ct }` shape (older builds). The `linkify` escape is the only thing between peer text and `dangerouslySetInnerHTML` (`src/ui/Clipboard.jsx:35`).
-- **Does not hit:** history, or the Worker.
+- **Hits:** the history blob, when clip history is on. An older build that loads it ignores `clips` and drops them on its next save.
+- **Does not hit:** the Worker.
 
 ## Surfaces
 
