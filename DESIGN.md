@@ -102,7 +102,7 @@ Fira Sans everywhere, bundled through `@fontsource` because the native shells ru
 
 ## Desktop
 
-Over 900px, `App` renders `DeskShell` (`src/ui/desk/`) instead of the glass tree. The switch is `useDesktop()` in `src/ui/store.js`, a `matchMedia("(min-width: 901px)")` subscription. Every desktop style lives in `src/ui/desk.css` inside `@media (min-width: 901px)`, so nothing in it can reach a phone. Modals, toasts and download boxes are shared and restyled there.
+Over 900px, `App` renders `DeskShell` (`src/ui/desk/`) instead of the glass tree. The switch is `useDesktop()` in `src/ui/store.js`, a `matchMedia("(min-width: 901px)")` subscription. Every desktop style lives in `src/ui/desk.css` in two parts. The palette and the solid-surface restyle are keyed to `<html data-ui="desk">` through `:where()`, so they add no specificity. `app.js` sets that attribute on any computer at any width, and on any window wider than 900px; phones and narrow tablets never get it. The sidebar layout (`.dk-*`) sits inside `@media (min-width: 901px)`. Modals, toasts and download boxes are shared and restyled there.
 
 - **Reference**: the owner's four desktop concept images (Overview, Devices, Transfers, Clipboard). The surfaces are solid, with no blur and no backdrop.
 - **Tokens**: `desk.css` overrides the same variable names as `glass.css`. Dark is the `:root` block and light is `[data-theme="light"]`. The light block must set every variable the dark one sets, because both sit in the same media query.
@@ -113,7 +113,8 @@ Over 900px, `App` renders `DeskShell` (`src/ui/desk/`) instead of the glass tree
 - **Transfers**: active transfers with speed, time left after 3% and resumed-from, then searchable history grouped by day, then the stats.
 - **Clipboard**: the editor, the sync chip, links found in the text, Clear and Copy text, Sync destinations with a sharing switch per device, and Clipboard history, which is off until switched on.
 - **Send target**: the device picked in "To" is remembered across restarts (`settings.lastTarget`), and falls back to the first available device when it is gone.
-- **Quick send** (Windows tray): opens the same window at 420×640 in the corner above the tray, which shows the compact layout on Overview. Show Streamlined puts it back to 1200×760.
+- **Quick send** (Windows tray): opens the same window at 420×640 in the corner above the tray, which shows the compact layout on Overview in the desktop palette (solid surfaces, 12px tiles, no glows). Show Streamlined puts it back to 1200×760.
+- **Focus**: buttons, tabs and switches use the outline in `--accent-ink`; text fields get a 2px accent ring.
 - **Scrollbars**: thin and in the stroke colour, so WebView2's default grey bar doesn't show.
 - **Narrow desktop**: under 1180px the two-column cards stack. Under 1080px the sidebar becomes a 72px icon rail.
 - **Motion**: the nav indicator slides (layoutId, 180ms), map lines draw in (220ms), live bars carry a travelling glint, and a just-finished history row's chip pops once. All of it is off under reduced motion.

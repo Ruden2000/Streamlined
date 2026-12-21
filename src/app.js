@@ -42,6 +42,16 @@ function detectType() {
 /* Judged from the device itself rather than the stored profile, which records
    whatever the device looked like the first time the app ever ran. */
 function isHandheld() { const t = detectType(); return t === "mobile" || t === "tablet"; }
+const wideQuery = typeof matchMedia === "function" ? matchMedia("(min-width: 901px)") : null;
+function markUi() {
+  const root = document.documentElement;
+  if (!isHandheld() || (wideQuery && wideQuery.matches)) root.dataset.ui = "desk";
+  else delete root.dataset.ui;
+}
+if (typeof document !== "undefined" && document.documentElement) {
+  markUi();
+  if (wideQuery) wideQuery.addEventListener("change", markUi);
+}
 function defaultDeviceName() { const a = ["Swift","Quiet","Bright","Cobalt","Amber","Nimbus","Lunar","Coral"]; const t = detectType(); return a[Math.floor(Math.random() * a.length)] + " " + t.charAt(0).toUpperCase() + t.slice(1); }
 
 async function saveHistory() {

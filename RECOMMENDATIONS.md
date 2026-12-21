@@ -91,9 +91,11 @@ Status: ✅ done · 🟡 partly done · ⬜ open
 
 15. 🟡 **Accessibility pass.**
     *Done:* dialogs trap Tab focus, close on Escape, and restore focus; toasts and the clipboard
-    view are `aria-live` regions; the drop zone is keyboard-operable.
-    *Still open:* `prefers-reduced-motion` (no rule in `styles.css`), a full keyboard-navigation
-    pass, and a contrast audit.
+    view are `aria-live` regions; the drop zone is keyboard-operable. `prefers-reduced-motion` is
+    honoured (`glass.css`, `desk.css`, `MotionConfig`). The desktop redesign had a keyboard pass:
+    every tab stop on Overview, Devices, Transfers, Clipboard and Settings shows a focus ring, and
+    text fields get a 2px ring on desktop.
+    *Still open:* a contrast audit, and the same keyboard pass on the phone layout.
 
 16. 🟡 **Richer transfer UI.**
     *Done:* speed and ETA (1.3.0), Download all (1.3.2).
@@ -102,8 +104,9 @@ Status: ✅ done · 🟡 partly done · ⬜ open
 17. 🟡 **Quality-of-life.**
     *Done:* paste-to-send and folders (1.1.9), trusted-device memory and photo shrinking before send
     (1.3.0), folder structure preserved (1.4.1).
-    *Still open:* drop a file directly onto a specific device (today there is one drop zone),
-    device avatars, and general pre-encryption compression (only photos are shrunk).
+    *Done (unreleased, desktop redesign):* drop files onto a specific device, or use its Send to
+    button (`sendFilesTo`); the chosen destination is remembered across restarts.
+    *Still open:* device avatars, and general pre-encryption compression (only photos are shrunk).
 
 18. ⬜ **Internationalization (i18n)** and a copy/tone pass. UI strings are hard-coded English.
 
@@ -112,6 +115,23 @@ Status: ✅ done · 🟡 partly done · ⬜ open
     signalling, FCM and VAPID (`test/`), and runs in CI and before every release.
     *Still open:* a **Playwright** end-to-end test across two browser contexts doing a real
     transfer, and fuzzing chunk reassembly.
+
+20. 🟡 **Desktop redesign** (December 2026, unreleased; commits `40a4f78`, `1acf6d5` and later).
+    A separate desktop layout over 900px (`src/ui/desk/`, `src/ui/desk.css`, see `DESIGN.md`),
+    plus per-device settings, opt-in clipboard history, and a tray Quick send. Computers keep the
+    desktop palette at any width, so the Quick send window matches; phones are pixel-identical to
+    before. Verified in Chromium and in the real Windows app (WebView2) at 1200×760.
+    *Still open before the release:*
+    - Click the tray's **Quick send** on an unlocked PC and check the window lands above the tray,
+      then that **Show Streamlined** restores 1200×760.
+    - Drag real files from File Explorer onto the drop zone and onto a device row (only simulated so
+      far).
+    - Run the Android app, and look at a tablet wider than 900px (iPad landscape), which gets the
+      desktop layout.
+    - Repair `npm run tauri:dev`: `devUrl` waits on 5173 while Vite serves 8080, and Vite's watcher
+      crashes on `src-tauri/target`. It runs with Vite started on 8080 ignoring `src-tauri/**`,
+      plus `tauri dev --no-watch` with `devUrl` and an empty `beforeDevCommand` passed in
+      `--config`.
 
 ---
 

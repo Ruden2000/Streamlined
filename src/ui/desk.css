@@ -1,100 +1,107 @@
+:root:where([data-ui="desk"]) {
+  --bg: #10171f;
+  --surface: #18212b;
+  --surface-2: #202b37;
+  --side: #141c25;
+  --glass: #18212b;
+  --glass-strong: #1b2530;
+  --glass-2: #202b37;
+  --sunk: #111920;
+  --stroke: #26313d;
+  --stroke-strong: #37444f;
+  --hi: transparent;
+  --ink: #e9eef4;
+  --muted: #97a4b3;
+  --faint: #687586;
+  --accent: #d63a2f;
+  --accent-ink: #f0675d;
+  --accent-soft: rgba(214, 58, 47, 0.15);
+  --good: #3ccf8e;
+  --good-soft: rgba(60, 207, 142, 0.13);
+  --warn: #f2b13c;
+  --warn-soft: rgba(242, 177, 60, 0.13);
+  --danger: #ff6b6b;
+  --danger-soft: rgba(255, 107, 107, 0.12);
+  --shadow: 0 18px 40px -28px rgba(0, 0, 0, 0.6);
+  --dots: rgba(255, 255, 255, 0.05);
+  --r-tile: 12px;
+  --r-ctl: 8px;
+}
+
+:root:where([data-ui="desk"])[data-theme="light"] {
+  --bg: #eef1f5;
+  --surface: #ffffff;
+  --surface-2: #f2f4f7;
+  --side: #f7f8fa;
+  --glass: #ffffff;
+  --glass-strong: #ffffff;
+  --glass-2: #f2f4f7;
+  --sunk: #f5f7f9;
+  --stroke: #dfe4ea;
+  --stroke-strong: #c7cfd8;
+  --hi: transparent;
+  --ink: #131a22;
+  --muted: #55616f;
+  --faint: #8a95a3;
+  --accent: #c9291f;
+  --accent-ink: #b3241b;
+  --accent-soft: rgba(201, 41, 31, 0.09);
+  --good: #12804f;
+  --good-soft: rgba(18, 128, 79, 0.1);
+  --warn: #9a5b00;
+  --warn-soft: rgba(154, 91, 0, 0.1);
+  --danger: #c22a22;
+  --danger-soft: rgba(194, 42, 34, 0.08);
+  --shadow: 0 18px 40px -30px rgba(30, 41, 70, 0.35);
+  --dots: rgba(15, 23, 42, 0.07);
+  --r-tile: 12px;
+  --r-ctl: 8px;
+}
+:where([data-ui="desk"]) * { scrollbar-width: thin; scrollbar-color: var(--stroke-strong) transparent; }
+:where([data-ui="desk"]) :focus-visible { outline-color: var(--accent-ink); }
+:where([data-ui="desk"]) .search:focus-within, :where([data-ui="desk"]) .clip-input:focus, :where([data-ui="desk"]) .field input:focus { box-shadow: 0 0 0 1px var(--accent); }
+
+:where([data-ui="desk"]) .tile, :where([data-ui="desk"]) .banner, :where([data-ui="desk"]) .modal, :where([data-ui="desk"]) .toast, :where([data-ui="desk"]) .dlbox, :where([data-ui="desk"]) .scrim {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:where([data-ui="desk"]) .backdrop { display: none; }
+:where([data-ui="desk"]) .tile, :where([data-ui="desk"]) .banner { background: var(--surface); box-shadow: none; border-color: var(--stroke); }
+:where([data-ui="desk"]) .scrim { background: rgba(5, 9, 14, 0.62); }
+:where([data-ui="desk"]) .modal { background: var(--surface); box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.7); }
+:where([data-ui="desk"]) .toast, :where([data-ui="desk"]) .dlbox { background: var(--surface-2); border-radius: 10px; }
+:where([data-ui="desk"]) .btn { height: 40px; padding: 0 16px; font-weight: 600; }
+:where([data-ui="desk"]) .btn.sm { height: 32px; padding: 0 12px; }
+:where([data-ui="desk"]) .btn.primary { box-shadow: none; }
+:where([data-ui="desk"]) .btn.primary:hover { filter: none; background: color-mix(in srgb, var(--accent) 86%, #fff); }
+:where([data-ui="desk"])[data-theme="light"] .btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
+:where([data-ui="desk"]) .btn.danger { color: var(--danger); }
+:where([data-ui="desk"]) .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+:where([data-ui="desk"]) .icon-btn { border-radius: 8px; }
+:where([data-ui="desk"]) .chip { border-radius: 6px; height: 26px; }
+:where([data-ui="desk"]) .chip.live { color: var(--accent-ink); }
+:where([data-ui="desk"]) .seg-pills { padding: 3px; }
+:where([data-ui="desk"]) .seg-pills button { border-radius: 6px; height: 30px; }
+:where([data-ui="desk"]) .seg-pills button.active { box-shadow: none; }
+:where([data-ui="desk"]) .toggle { border-radius: 999px; }
+:where([data-ui="desk"]) .toggle.on { box-shadow: none; }
+:where([data-ui="desk"]) .badge { box-shadow: none; }
+:where([data-ui="desk"]) .track i { box-shadow: none; }
+:where([data-ui="desk"]) .search { background: var(--sunk); }
+:where([data-ui="desk"]) .field input, :where([data-ui="desk"]) .clip-input { border-radius: 8px; }
+:where([data-ui="desk"]) .lock { border-radius: 6px; background: var(--surface-2); }
+:where([data-ui="desk"]) .empty { padding: 34px 12px; }
+:where([data-ui="desk"]) .tile, :where([data-ui="desk"]) .topbar { border-radius: var(--r-tile); }
+:where([data-ui="desk"]) .dropzone { border-radius: 10px; }
+:where([data-ui="desk"]) .dock { border-radius: 14px; background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+:where([data-ui="desk"]) .dock .tab { border-radius: 10px; }
+:where([data-ui="desk"]) .tab.active, :where([data-ui="desk"]) .fab { box-shadow: none; }
+:where([data-ui="desk"]) kbd { border-radius: 5px; background: var(--surface-2); border-color: var(--stroke-strong); color: var(--ink); }
+
 @media (min-width: 901px) {
-  :root {
-    --bg: #10171f;
-    --surface: #18212b;
-    --surface-2: #202b37;
-    --side: #141c25;
-    --glass: #18212b;
-    --glass-strong: #1b2530;
-    --glass-2: #202b37;
-    --sunk: #111920;
-    --stroke: #26313d;
-    --stroke-strong: #37444f;
-    --hi: transparent;
-    --ink: #e9eef4;
-    --muted: #97a4b3;
-    --faint: #687586;
-    --accent: #d63a2f;
-    --accent-ink: #f0675d;
-    --accent-soft: rgba(214, 58, 47, 0.15);
-    --good: #3ccf8e;
-    --good-soft: rgba(60, 207, 142, 0.13);
-    --warn: #f2b13c;
-    --warn-soft: rgba(242, 177, 60, 0.13);
-    --danger: #ff6b6b;
-    --danger-soft: rgba(255, 107, 107, 0.12);
-    --shadow: 0 18px 40px -28px rgba(0, 0, 0, 0.6);
-    --dots: rgba(255, 255, 255, 0.05);
-    --r-tile: 12px;
-    --r-ctl: 8px;
-  }
-
-  [data-theme="light"] {
-    --bg: #eef1f5;
-    --surface: #ffffff;
-    --surface-2: #f2f4f7;
-    --side: #f7f8fa;
-    --glass: #ffffff;
-    --glass-strong: #ffffff;
-    --glass-2: #f2f4f7;
-    --sunk: #f5f7f9;
-    --stroke: #dfe4ea;
-    --stroke-strong: #c7cfd8;
-    --hi: transparent;
-    --ink: #131a22;
-    --muted: #55616f;
-    --faint: #8a95a3;
-    --accent: #c9291f;
-    --accent-ink: #b3241b;
-    --accent-soft: rgba(201, 41, 31, 0.09);
-    --good: #12804f;
-    --good-soft: rgba(18, 128, 79, 0.1);
-    --warn: #9a5b00;
-    --warn-soft: rgba(154, 91, 0, 0.1);
-    --danger: #c22a22;
-    --danger-soft: rgba(194, 42, 34, 0.08);
-    --shadow: 0 18px 40px -30px rgba(30, 41, 70, 0.35);
-    --dots: rgba(15, 23, 42, 0.07);
-    --r-tile: 12px;
-    --r-ctl: 8px;
-  }
-
   body { font-size: 15px; }
-  * { scrollbar-width: thin; scrollbar-color: var(--stroke-strong) transparent; }
-  :focus-visible { outline-color: var(--accent-ink); }
-
-  .tile, .banner, .modal, .toast, .dlbox, .scrim {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-  .tile, .banner { background: var(--surface); box-shadow: none; border-color: var(--stroke); }
-  .scrim { background: rgba(5, 9, 14, 0.62); }
-  .modal { background: var(--surface); box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.7); }
-  .toast, .dlbox { background: var(--surface-2); border-radius: 10px; }
   .dlboxes { left: 252px; }
-
-  .btn { height: 40px; padding: 0 16px; font-weight: 600; }
-  .btn.sm { height: 32px; padding: 0 12px; }
-  .btn.primary { box-shadow: none; }
-  .btn.primary:hover { filter: none; background: color-mix(in srgb, var(--accent) 86%, #fff); }
-  [data-theme="light"] .btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
-  .btn.danger { color: var(--danger); }
-  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-  .icon-btn { border-radius: 8px; }
-  .chip { border-radius: 6px; height: 26px; }
-  .chip.live { color: var(--accent-ink); }
-  .seg-pills { padding: 3px; }
-  .seg-pills button { border-radius: 6px; height: 30px; }
-  .seg-pills button.active { box-shadow: none; }
-  .toggle { border-radius: 999px; }
-  .toggle.on { box-shadow: none; }
-  .badge { box-shadow: none; }
-  .track i { box-shadow: none; }
-  .search { background: var(--sunk); }
-  .field input, .clip-input { border-radius: 8px; }
-  .lock { border-radius: 6px; background: var(--surface-2); }
-  .empty { padding: 34px 12px; }
-  kbd { border-radius: 5px; background: var(--surface-2); border-color: var(--stroke-strong); color: var(--ink); }
 
   .dk {
     display: grid;
