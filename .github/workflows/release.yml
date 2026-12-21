@@ -36,6 +36,16 @@ jobs:
           body: |
             ## Streamlined ${{ github.ref_name }}
 
+            ### A desktop layout of its own
+            - **On a computer, Streamlined now looks like a desktop app**: a sidebar with Overview, Devices, Transfers and Clipboard, solid dark or light surfaces, and red for the main action. Phones look exactly as before; an iPad in landscape gets the desktop layout.
+            - **Send straight to one device.** Drop files on a device in Linked devices, or use its **Send to** button. The device you pick in **To** is remembered after a restart.
+            - **A network map** on the Devices screen shows which devices are online, and whether the one you select connects directly or through the relay.
+            - **Settings for each device**: accept its files automatically, share the clipboard with it or not, and, in the Windows app, save its files to a folder of its own.
+            - **Clipboard history**, off until you switch it on, keeps your last 20 clipboard texts on this device so you can use one again. Like transfer history, it is stored encrypted on the device only.
+            - **Quick send from the Windows tray** opens a small Streamlined window above the tray for a fast drop; **Show Streamlined** puts the full window back.
+
+            ## 1.6.1
+
             ### Fixed in 1.6.1
             - **Adding files could stop halfway.** If a file arrived while Streamlined was asking you to rename a photo, the rename question vanished and the rest of your files were never added. The incoming file now waits until you answer, and later incoming files keep appearing.
             - **Accepting a file late left a stuck download.** If you accepted after the sender had given up and pressed Retry, the download sat waiting for 45 seconds before failing. It now ends at once, and the retried copy arrives as normal.
