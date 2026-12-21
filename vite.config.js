@@ -7,6 +7,6 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   base: "./",
   plugins: [react()],
-  server: { port: 8080 },
+  server: { port: 8080, watch: { ignored: ["**/src-tauri/target/**", "**/android/**/build/**"] } },
   build: { outDir: "dist", target: "es2020" }
 });

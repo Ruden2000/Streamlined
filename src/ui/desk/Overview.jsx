@@ -6,6 +6,8 @@ import { QueuedRow, TransferRow, HistRow } from "../rows.jsx";
 import { IconUpload, IconFolder, IconPlus, IconClock, IconChevron, DeviceIcon } from "../icons.jsx";
 import { PaneHead, CardHead, devStatus } from "./common.jsx";
 
+const MOD = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl";
+
 function dropHandlers(setOver, onFiles) {
   return {
     onDragEnter: (e) => { e.preventDefault(); setOver(true); },
@@ -35,7 +37,7 @@ function SendCard({ fileRef, folderRef }) {
         <span className="dz-icon"><IconUpload /></span>
         <p className="dz-title">Drop files or folders here</p>
         <p className="muted">or paste what you copied</p>
-        <p className="dk-keys"><span><kbd>Ctrl</kbd> + <kbd>V</kbd> paste</span><span><kbd>Ctrl</kbd> + <kbd>O</kbd> choose files</span></p>
+        <p className="dk-keys"><span><kbd>{MOD}</kbd> + <kbd>V</kbd> paste</span><span><kbd>{MOD}</kbd> + <kbd>O</kbd> choose files</span></p>
       </div>
       <div className="row-btns">
         <button className="btn primary" onClick={() => fileRef.current.click()}><IconUpload />Choose files</button>

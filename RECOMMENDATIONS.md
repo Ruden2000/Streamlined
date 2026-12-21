@@ -116,22 +116,21 @@ Status: ✅ done · 🟡 partly done · ⬜ open
     *Still open:* a **Playwright** end-to-end test across two browser contexts doing a real
     transfer, and fuzzing chunk reassembly.
 
-20. 🟡 **Desktop redesign** (December 2026, unreleased; commits `40a4f78`, `1acf6d5` and later).
+20. 🟡 **Desktop redesign** (released in 1.7.0).
     A separate desktop layout over 900px (`src/ui/desk/`, `src/ui/desk.css`, see `DESIGN.md`),
     plus per-device settings, opt-in clipboard history, and a tray Quick send. Computers keep the
     desktop palette at any width, so the Quick send window matches; phones are pixel-identical to
-    before. Verified in Chromium and in the real Windows app (WebView2) at 1200×760.
-    *Still open before the release:*
-    - Click the tray's **Quick send** on an unlocked PC and check the window lands above the tray,
-      then that **Show Streamlined** restores 1200×760.
+    before. Verified in Chromium and in the real Windows app (WebView2) at 1200×760. An iPad in
+    landscape (1180px) gets the desktop layout and works; in portrait it keeps the phone layout.
+    Keyboard hints are hidden on touch screens and read ⌘ on Apple devices. `npm run tauri:dev` works
+    again (`devUrl` on 8080, Vite ignores the Rust and Android build folders).
+    *Not yet seen with real input* (the PC was locked, and there is no Android SDK here):
+    - Click the tray's **Quick send** and check the window lands above the tray, then that
+      **Show Streamlined** restores 1200×760.
     - Drag real files from File Explorer onto the drop zone and onto a device row (only simulated so
       far).
-    - Run the Android app, and look at a tablet wider than 900px (iPad landscape), which gets the
-      desktop layout.
-    - Repair `npm run tauri:dev`: `devUrl` waits on 5173 while Vite serves 8080, and Vite's watcher
-      crashes on `src-tauri/target`. It runs with Vite started on 8080 ignoring `src-tauri/**`,
-      plus `tauri dev --no-watch` with `devUrl` and an empty `beforeDevCommand` passed in
-      `--config`.
+    - Run the Android app. Phones keep the old layout, which the CI build compiles; nothing
+      Android-specific changed.
 
 ---
 

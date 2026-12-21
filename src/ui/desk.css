@@ -497,6 +497,10 @@
   to { left: 100%; }
 }
 
+@media (hover: none) {
+  .dk-keys { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dk .row.transfer.live .bar i::after, .dk-track i::after { animation: none; display: none; }
   .dk-fresh.new .chip.good::before { animation: none; }

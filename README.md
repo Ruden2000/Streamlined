@@ -91,7 +91,7 @@ npm install
 npm run signal            # ws://localhost:8787
 
 # 2a) dev with hot reload …
-npm run dev               # http://localhost:5173
+npm run dev               # http://localhost:8080
 
 # 2b) … or build the production bundle and serve it
 npm run build             # -> dist/
