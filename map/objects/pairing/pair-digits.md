@@ -21,7 +21,7 @@ The digits are built from the two identities and the pairing code, not from the 
 
 - `SHA-256("streamlined-pair-v1|" + code + "|" + sorted identity pubs)`, first three bytes mod 1,000,000, zero-padded: `src/crypto.js:97-104`
 - Computed next to the session key: `src/app.js:300-303`. Stored as `d.digits` and `d.digitsFor = peer.ik`: `src/app.js:307-308`
-- Shown with Match / Don't match buttons while online and unconfirmed: `src/ui/Devices.jsx:35-45`
+- Shown with Match / Don't match buttons while online and unconfirmed: `src/ui/Devices.jsx:35-45`, and on desktop in the device details card: `src/ui/desk/Devices.jsx:87-98`
 - Match: `pinnedIk = digitsFor`, `verified` once a session key exists, and the roster is saved: `src/app.js:337-345`
 - Don't match: the identity goes into `rejectedIdentities` for this process only (a restart undoes a mis-tap). The digits clear and the pair stays unusable: `src/app.js:347-355`, `src/app.js:310-311`
 

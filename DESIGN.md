@@ -14,6 +14,14 @@ colors:
   sent: "#5b8dff"
   received: "#cc7a14"
   brand: "#d42a20"
+  desk-bg: "#10171f"
+  desk-surface: "#18212b"
+  desk-side: "#141c25"
+  desk-stroke: "#26313d"
+  desk-accent: "#d63a2f"
+  desk-accent-ink: "#f0675d"
+  desk-bg-light: "#eef1f5"
+  desk-accent-light: "#c9291f"
   bg-light: "#e6ebf4"
   glass-light: "rgba(255, 255, 255, 0.58)"
   ink-light: "#0f172a"
@@ -30,8 +38,8 @@ typography:
   body: "15px / 400 / 1.45"
   small: "12-13px / 400-500"
 rounded:
-  tile: "28px (24px under 900px)"
-  control: "999px (every button, chip, pill and toggle)"
+  tile: "28px (24px under 900px); desktop cards 12px"
+  control: "999px on mobile; 8px on desktop"
   inner: "14-22px (fields, drop zone, rows, pair code)"
 spacing:
   page: "20px (12px under 900px)"
@@ -44,6 +52,8 @@ spacing:
 ## Overview
 
 Streamlined looks like a glass control dashboard. Frosted panels float over a slow field of blurred colour, as on a phone lock screen. The reference is the dark glassmorphic CRM dashboard the owner chose (December 2026): a left icon rail, a top bar with a search pill, and a grid of rounded tiles, some of them coloured.
+
+Since December 2026 the desktop (wider than 900px) has its own look, described under **Desktop** below: a solid charcoal-navy workspace with a labelled sidebar and red primary actions, after the owner's desktop concept. Phones and narrow windows keep the glass dashboard unchanged.
 
 The UI is React (`src/ui/`) over the unchanged app logic in `src/app.js`. Logic mutates `state` and calls `emit()`, and React reads it back through `useApp()` in `src/ui/store.js`. Nothing in `src/ui/` talks to the network or to crypto directly.
 
@@ -67,10 +77,8 @@ Fira Sans everywhere, bundled through `@fontsource` because the native shells ru
 
 ## Layout
 
-- **Desktop (over 900px)**: an 84px glass rail on the left (logo, six section icons with count badges, a send FAB), then the main column: the top bar, then the active pane.
-- **Panes** use a 12-column grid. Overview places Send (7 columns, 2 rows), Now moving (5), Live devices (5), Moved today (6), Synced clipboard (6), four On/Off tiles (3 each), then the 24-hour board (12).
-- **1200px and down**: 3- and 4-column tiles become 6, and 5, 7 and 8 become 12.
-- **900px and down**: the rail is replaced by a floating glass dock with labelled tabs at the bottom. The search pill drops to its own row, and Link a device shrinks to its icon.
+- **Over 900px**: see **Desktop** below.
+- **900px and down**: the glass tiles use a 12-column grid. The rail is replaced by a floating glass dock with labelled tabs at the bottom. The search pill drops to its own row, and Link a device shrinks to its icon.
 - **640px and down**: every tile is full width.
 
 ## Components
@@ -92,10 +100,25 @@ Fira Sans everywhere, bundled through `@fontsource` because the native shells ru
 - Progress bars and the toggle knob use short CSS transitions.
 - `MotionConfig reducedMotion="user"` and a `prefers-reduced-motion` CSS block turn all of it off.
 
+## Desktop
+
+Over 900px, `App` renders `DeskShell` (`src/ui/desk/`) instead of the glass tree. The switch is `useDesktop()` in `src/ui/store.js`, a `matchMedia("(min-width: 901px)")` subscription. Every desktop style lives in `src/ui/desk.css` inside `@media (min-width: 901px)`, so nothing in it can reach a phone. Modals, toasts and download boxes are shared and restyled there.
+
+- **Reference**: the owner's four desktop concept images (Overview, Devices, Transfers, Clipboard). The surfaces are solid, with no blur and no backdrop.
+- **Tokens**: `desk.css` overrides the same variable names as `glass.css`. Dark is the `:root` block and light is `[data-theme="light"]`. The light block must set every variable the dark one sets, because both sit in the same media query.
+- **Accent**: red marks the primary action, the active nav item, the chosen send target and an On toggle. Blue stays only on the chart's sent series.
+- **Shell**: a 64px header (logo, wordmark, network pill, theme button), a 232px sidebar (Workspace: Overview, Devices, Transfers, Clipboard; then Settings, Security & privacy; This device pinned at the bottom), and the main column, which scrolls on its own, with a max width of 1320px.
+- **Overview**: Send files (target picker, drop zone with Ctrl+V and Ctrl+O hints, Choose files, Send folder) beside Linked devices. Dropping files on an online device row, or its Send to button, sends straight to that device. This is Quick Send (`sendFilesTo` in `app.js`). Recent activity covers the last 24 hours.
+- **Devices**: a network map (this device on the left, linked devices on the right, a line per online device with Direct or Relay on the selected one) over a details card (Connection, Verification, Receiving from it, Trust, Forget device).
+- **Transfers**: active transfers with speed, time left after 3% and resumed-from, then searchable history grouped by day, then the stats.
+- **Clipboard**: the editor, the sync chip, links found in the text, Clear and Copy text, and Sync destinations.
+- **Narrow desktop**: under 1180px the two-column cards stack. Under 1080px the sidebar becomes a 72px icon rail.
+- **Motion**: the nav indicator slides (layoutId, 180ms), map lines draw in (220ms), live bars carry a travelling glint, and a just-finished history row's chip pops once. All of it is off under reduced motion.
+
 ## Do's and Don'ts
 
 Do:
-- Keep one accent-blue "active" signal per control group.
+- Keep one accent "active" signal per control group (blue on mobile, red on desktop).
 - Put new numbers in a tile's big-number slot, not in body text.
 - Add new settings as `Switch` or `Range` rows in Settings, backed by `setSetting`.
 

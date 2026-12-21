@@ -7,7 +7,7 @@ import { Sparkline, hourlyBytes } from "./charts.jsx";
 import { QueuedRow, TransferRow, HistRow } from "./rows.jsx";
 import { IconSend, IconUpload, IconFolder, IconX, IconClock, IconLink, IconLock, DeviceIcon } from "./icons.jsx";
 
-function Pickers() {
+export function Pickers() {
   const opts = targetOptions();
   const sel = currentTarget();
   if (!opts.length) {
@@ -41,9 +41,31 @@ function Pickers() {
   );
 }
 
+export function Staged() {
+  if (!state.selected.length) return null;
+  const total = state.selected.reduce((n, f) => n + f.size, 0);
+  return (
+    <>
+      <div className="filelist">
+        {state.selected.map((f, i) => (
+          <div className="file" key={f.name + i}>
+            <span className="ext">{fileExt(f.name)}</span>
+            <span className="file-name">{f.name}</span>
+            <span className="file-size">{fmtBytes(f.size)}</span>
+            <button className="icon-btn sm" aria-label={"Remove " + f.name} onClick={() => removeSelected(i)}><IconX /></button>
+          </div>
+        ))}
+      </div>
+      <div className="send-row">
+        <button className="btn primary" onClick={sendSelected}><IconSend />Send {state.selected.length} file{state.selected.length > 1 ? "s" : ""} · {fmtBytes(total)}</button>
+        <button className="btn ghost" onClick={clearSelected}>Clear</button>
+      </div>
+    </>
+  );
+}
+
 function SendTile({ fileRef, folderRef }) {
   const [drag, setDrag] = useState(false);
-  const total = state.selected.reduce((n, f) => n + f.size, 0);
   return (
     <Tile className="send span-7 tall" aria-labelledby="sendTitle">
       <div className="tile-head">
@@ -64,24 +86,7 @@ function SendTile({ fileRef, folderRef }) {
         <button className="btn" onClick={() => fileRef.current.click()}><IconUpload />Choose files</button>
         <button className="btn" onClick={() => folderRef.current.click()}><IconFolder />Send a folder</button>
       </div>
-      {state.selected.length > 0 && (
-        <>
-          <div className="filelist">
-            {state.selected.map((f, i) => (
-              <div className="file" key={f.name + i}>
-                <span className="ext">{fileExt(f.name)}</span>
-                <span className="file-name">{f.name}</span>
-                <span className="file-size">{fmtBytes(f.size)}</span>
-                <button className="icon-btn sm" aria-label={"Remove " + f.name} onClick={() => removeSelected(i)}><IconX /></button>
-              </div>
-            ))}
-          </div>
-          <div className="send-row">
-            <button className="btn primary" onClick={sendSelected}><IconSend />Send {state.selected.length} file{state.selected.length > 1 ? "s" : ""} · {fmtBytes(total)}</button>
-            <button className="btn ghost" onClick={clearSelected}>Clear</button>
-          </div>
-        </>
-      )}
+      <Staged />
     </Tile>
   );
 }
@@ -196,7 +201,7 @@ function Board() {
   );
 }
 
-function Hero() {
+export function Hero() {
   return (
     <Tile className="hero span-12" aria-labelledby="heroTitle">
       <div className="hero-copy">
@@ -218,13 +223,21 @@ function Hero() {
   );
 }
 
-export function Overview() {
-  const fileRef = useRef(null), folderRef = useRef(null);
+export function FileInputs({ fileRef, folderRef }) {
   return (
     <>
       <input type="file" id="fileInput" ref={fileRef} multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
       <input type="file" ref={folderRef} webkitdirectory="" directory="" multiple hidden
         onChange={(e) => { const files = [...e.target.files].map((f) => withPathName(f, f.webkitRelativePath || f.name)); if (files.length) addFiles(files, { noPrompt: true }); e.target.value = ""; }} />
+    </>
+  );
+}
+
+export function Overview() {
+  const fileRef = useRef(null), folderRef = useRef(null);
+  return (
+    <>
+      <FileInputs fileRef={fileRef} folderRef={folderRef} />
       <motion.div variants={rise} className="pane-title"><h1>{state.network ? "Overview" : "Welcome"}</h1></motion.div>
       <div className="grid">
         {!state.network ? <Hero /> : (

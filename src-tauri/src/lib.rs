@@ -567,7 +567,7 @@ fn show_main(app: &AppHandle) {
         let _ = w.set_focus();
     } else if WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
         .title("Streamlined")
-        .inner_size(1040.0, 760.0)
+        .inner_size(1200.0, 760.0)
         .min_inner_size(380.0, 560.0)
         .build()
         .is_ok()

@@ -25,4 +25,4 @@ Start at [AGENTS.md](AGENTS.md), pick a cluster, open its `_index.md`, then one 
 
 ## Status of the map
 
-All 25 object cards, four process cards and the change-impact index are verified against commit `f9dcceb` (2026-12-12), after the React UI rebuild and the 1.6 fixes. `src/app.js` holds the logic and the actions the UI calls. The screens are `src/ui/*.jsx`, drawn from the `ui` object and `emit()` in `src/ui/store.js`, and the entry is `src/main.jsx`. When code moves again, re-check citations with `git show <commit>:<path>`, and mark a card `stale` rather than guessing a new line.
+All 25 object cards, four process cards and the change-impact index are verified against commit `f9dcceb` (2026-12-12), after the React UI rebuild and the 1.6 fixes. `src/app.js` holds the logic and the actions the UI calls. The screens are `src/ui/*.jsx` (phones and windows up to 900px) and `src/ui/desk/*.jsx` (wider windows, chosen by `useDesktop()`), drawn from the `ui` object and `emit()` in `src/ui/store.js`, and the entry is `src/main.jsx`. When code moves again, re-check citations with `git show <commit>:<path>`, and mark a card `stale` rather than guessing a new line.

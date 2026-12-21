@@ -24,6 +24,9 @@ export const IconCheck = make(<path d="M20 6 9 17l-5-5" />);
 export const IconInfo = make(<><circle cx="12" cy="12" r="9" /><path d="M12 8h.01M11 12h1v4h1" /></>);
 export const IconClock = make(<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>);
 export const IconLock = make(<><rect x="4.5" y="10.5" width="15" height="10" rx="2" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></>);
+export const IconArrowUp = make(<path d="M12 19V5M6 11l6-6 6 6" />);
+export const IconArrowDown = make(<path d="M12 5v14M6 13l6 6 6-6" />);
+export const IconChevron = make(<path d="m9 6 6 6-6 6" />);
 
 export const DEVICE_ICON = {
   desktop: make(<><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8M12 17v4" /></>),

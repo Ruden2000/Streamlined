@@ -457,6 +457,16 @@ async function sendSelected() {
   for (const file of files) await sendOneFile(file, targetId);
 }
 
+async function sendFilesTo(targetId, files) {
+  const held = state.selected;
+  state.selected = [];
+  ui.sendTarget = targetId;
+  await addFiles(files);
+  await sendSelected();
+  state.selected = held.concat(state.selected);
+  emit();
+}
+
 // Fires when a device comes online: drain the offline queue to every
 // currently-online device. Files live in memory only, so the queue does not
 // survive an app restart (noted in the queued row's status text).
@@ -2042,7 +2052,7 @@ export {
   state, ui, MAX_DEVICES, APP_VERSION, DAY_MS, peerRoute, isLive,
   deviceName, sortedDevices, canSendTo, countActive, isTrusted, hasCopy, rateText, folderSaveAvailable, scanSupported,
   targetOptions, currentTarget, chooseTarget, historyView, setHistQuery,
-  sendSelected, addFiles, filesFromDrop, withPathName, removeSelected, clearSelected,
+  sendSelected, sendFilesTo, addFiles, filesFromDrop, withPathName, removeSelected, clearSelected,
   removeQueued, dismissTransfer, retryTransfer,
   confirmPair, toggleTrust, forgetDevice, leaveNetwork,
   previewHistory, closePreview, downloadHistory, downloadMany, openSaved, revealSaved,

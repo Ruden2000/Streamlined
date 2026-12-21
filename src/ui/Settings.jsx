@@ -4,7 +4,7 @@ import { state, ui, APP_VERSION, setSetting, renameDevice, folderSaveAvailable, 
 import { Tile, Toggle, rise } from "./parts.jsx";
 import { DeviceIcon } from "./icons.jsx";
 
-function Row({ label, desc, children }) {
+export function Row({ label, desc, children }) {
   return (
     <div className="setting">
       <div className="s-meta"><div className="s-label">{label}</div>{desc && <div className="s-desc">{desc}</div>}</div>
@@ -13,11 +13,11 @@ function Row({ label, desc, children }) {
   );
 }
 
-function Switch({ k, label, desc }) {
+export function Switch({ k, label, desc }) {
   return <Row label={label} desc={desc}><Toggle on={!!state.settings[k]} label={label} onChange={(v) => setSetting(k, v)} /></Row>;
 }
 
-function Range({ k, label, desc, min, max }) {
+export function Range({ k, label, desc, min, max }) {
   const v = state.settings[k];
   return (
     <Row label={label} desc={desc}>

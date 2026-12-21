@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { motion, MotionConfig, AnimatePresence } from "motion/react";
-import { useApp, ui } from "./store.js";
-import { state, isLive, setActiveTab, toggleTheme, setHistQuery, openLinkModal, closeTabNotice, dismissDownloadBox } from "../app.js";
-import { Crypto } from "../crypto.js";
-import { rise, stagger } from "./parts.jsx";
+import { useApp, useDesktop, ui } from "./store.js";
+import { state, isLive, setActiveTab, toggleTheme, setHistQuery, openLinkModal, dismissDownloadBox } from "../app.js";
+import { rise, stagger, badgeFor, Logo, Banners } from "./parts.jsx";
 import { IconOverview, IconDevices, IconTransfers, IconClipboard, IconSettings, IconShield, IconSearch, IconSun, IconMoon, IconPlus, IconX, IconCheck, IconWarn, IconInfo, DeviceIcon } from "./icons.jsx";
 import { Overview } from "./Overview.jsx";
 import { Devices } from "./Devices.jsx";
@@ -12,6 +11,7 @@ import { Clipboard } from "./Clipboard.jsx";
 import { Settings } from "./Settings.jsx";
 import { Security } from "./Security.jsx";
 import { Modals } from "./Modals.jsx";
+import { DeskShell } from "./desk/Shell.jsx";
 
 const TABS = [
   { id: "overview", label: "Overview", icon: IconOverview, pane: Overview },
@@ -22,12 +22,6 @@ const TABS = [
   { id: "incidents", label: "Security", icon: IconShield, pane: Security }
 ];
 
-function badgeFor(id) {
-  if (id === "devices") return [...state.devices.values()].filter((d) => !d.me && d.online && !d.verified && d.digits).length;
-  if (id === "history") return [...state.transfers.values()].filter((t) => t.status === "sending" || t.status === "receiving").length;
-  if (id === "incidents") return state.incidents.length;
-  return 0;
-}
 
 function onTabKey(e, prefix) {
   const i = TABS.findIndex((t) => t.id === ui.tab);
@@ -57,16 +51,6 @@ function TabButtons({ className, prefix }) {
   );
 }
 
-function Logo() {
-  const [img, setImg] = useState(true);
-  return (
-    <span className="logo">
-      {img
-        ? <img src="logo.png" alt="" onError={() => setImg(false)} />
-        : <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#d42a20" /><path d="M8 16h16" stroke="#fff" strokeWidth="3" /><circle cx="8" cy="16" r="4.5" fill="#fff" /><circle cx="24" cy="16" r="3.5" fill="#d42a20" stroke="#fff" strokeWidth="2.5" /></svg>}
-    </span>
-  );
-}
 
 function TopBar() {
   const net = state.network, live = net && isLive();
@@ -144,10 +128,12 @@ export function App() {
   useApp();
   const [booted, setBooted] = useState(false);
   useEffect(() => setBooted(true), []);
+  const desk = useDesktop();
   const tab = TABS.find((t) => t.id === ui.tab) || TABS[0];
   const Pane = tab.pane;
   return (
     <MotionConfig reducedMotion="user">
+      {desk ? <DeskShell booted={booted} /> : <>
       <div className="backdrop" aria-hidden="true"><i className="b1" /><i className="b2" /><i className="b3" /><i className="b4" /></div>
       <motion.div className="app" initial={booted ? false : "hidden"} animate="show" variants={stagger}>
         <motion.nav variants={rise} className="rail" aria-label="Sections">
@@ -157,13 +143,7 @@ export function App() {
         </motion.nav>
         <main className="main">
           <TopBar />
-          {!Crypto.ok && <motion.div variants={rise} className="banner danger">Encryption isn't available on this page (it was probably opened from a file). Linking devices needs a secure origin, so run the local server (see the README) and open <code>http://localhost:8080</code>.</motion.div>}
-          {ui.tabNotice && (
-            <div className="banner" role="status">
-              <span><strong>Linked in this browser tab.</strong> If Streamlined is also installed on this device, the installed app keeps its own separate data and is <em>not</em> linked yet. Open the app, tap <strong>Link a device</strong>, then <strong>Scan QR code</strong>, or enter <strong>{ui.tabNotice}</strong>.</span>
-              <button className="icon-btn sm" aria-label="Dismiss this notice" onClick={closeTabNotice}><IconX /></button>
-            </div>
-          )}
+          <Banners />
           <motion.div variants={stagger} id="pane" role="tabpanel" aria-labelledby={"tab-" + tab.id} className={"pane pane-" + tab.id} key={tab.id}>
             <Pane />
           </motion.div>
@@ -172,6 +152,7 @@ export function App() {
           <TabButtons className="dock-tabs" prefix="dock-" />
         </nav>
       </motion.div>
+      </>}
       <Modals />
       <DownloadBoxes />
       <Toasts />

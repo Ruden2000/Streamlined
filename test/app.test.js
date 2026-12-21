@@ -84,3 +84,17 @@ describe("answers to a sent file", () => {
     expect(app.state.transfers.get("r1").status).toBe("failed");
   });
 });
+
+describe("quick send to one device", () => {
+  it("sends only the dropped files to that device and keeps what was already staged", async () => {
+    app.state.devices.set("q", { id: "q", name: "Q", online: true, verified: true });
+    app.state.devices.set("r", { id: "r", name: "R", online: true, verified: true });
+    const keep = new File(["k"], "keep.txt");
+    app.state.selected = [keep];
+    await app.sendFilesTo("q", [new File(["abc"], "report.txt")]);
+    const offers = sent.filter((m) => m.type === "offer");
+    expect(offers).toEqual([expect.objectContaining({ _to: "q", name: "report.txt" })]);
+    expect(app.state.selected).toEqual([keep]);
+    app.state.selected = [];
+  });
+});

@@ -38,3 +38,15 @@ const getVersion = () => version;
 export function useApp() {
   return useSyncExternalStore(subscribe, getVersion);
 }
+
+const deskQuery = typeof matchMedia === "function" ? matchMedia("(min-width: 901px)") : null;
+
+function subscribeDesk(f) {
+  if (!deskQuery) return () => {};
+  deskQuery.addEventListener("change", f);
+  return () => deskQuery.removeEventListener("change", f);
+}
+
+export function useDesktop() {
+  return useSyncExternalStore(subscribeDesk, () => !!(deskQuery && deskQuery.matches));
+}

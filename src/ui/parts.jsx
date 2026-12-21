@@ -1,6 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { dismissModal } from "../app.js";
+import { state, ui, dismissModal, closeTabNotice } from "../app.js";
+import { Crypto } from "../crypto.js";
 import { IconX } from "./icons.jsx";
 
 export const EASE = [0.22, 1, 0.36, 1];
@@ -89,3 +90,35 @@ export const ROUTE_TITLE = {
 };
 
 export const fileExt = (n) => { const m = /\.([a-z0-9]+)$/i.exec(n || ""); return m ? m[1].slice(0, 4) : "?"; };
+
+export function badgeFor(id) {
+  if (id === "devices") return [...state.devices.values()].filter((d) => !d.me && d.online && !d.verified && d.digits).length;
+  if (id === "history") return [...state.transfers.values()].filter((t) => t.status === "sending" || t.status === "receiving").length;
+  if (id === "incidents") return state.incidents.length;
+  return 0;
+}
+
+export function Logo() {
+  const [img, setImg] = useState(true);
+  return (
+    <span className="logo">
+      {img
+        ? <img src="logo.png" alt="" onError={() => setImg(false)} />
+        : <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#d42a20" /><path d="M8 16h16" stroke="#fff" strokeWidth="3" /><circle cx="8" cy="16" r="4.5" fill="#fff" /><circle cx="24" cy="16" r="3.5" fill="#d42a20" stroke="#fff" strokeWidth="2.5" /></svg>}
+    </span>
+  );
+}
+
+export function Banners() {
+  return (
+    <>
+      {!Crypto.ok && <motion.div variants={rise} className="banner danger">Encryption isn't available on this page (it was probably opened from a file). Linking devices needs a secure origin, so run the local server (see the README) and open <code>http://localhost:8080</code>.</motion.div>}
+      {ui.tabNotice && (
+        <div className="banner" role="status">
+          <span><strong>Linked in this browser tab.</strong> If Streamlined is also installed on this device, the installed app keeps its own separate data and is <em>not</em> linked yet. Open the app, tap <strong>Link a device</strong>, then <strong>Scan QR code</strong>, or enter <strong>{ui.tabNotice}</strong>.</span>
+          <button className="icon-btn sm" aria-label="Dismiss this notice" onClick={closeTabNotice}><IconX /></button>
+        </div>
+      )}
+    </>
+  );
+}

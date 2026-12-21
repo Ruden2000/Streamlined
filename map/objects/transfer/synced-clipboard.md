@@ -23,7 +23,7 @@ Each confirmed device gets its own copy, encrypted with that pair's [Session key
 - Encrypted per device: `src/app.js:1266-1274`
 - Receive: plaintext clips (1.5.0) are ignored. Without a key, the clip is held in `d.pendingClip`. Stale timestamps are dropped. The field is not overwritten while the person is typing: `src/app.js:1275-1286`
 - On confirmation the current clip is sent and any held clip opened: `src/app.js:320-327`
-- Rendered with `linkify`, which escapes first: `src/ui/Clipboard.jsx:35`, `src/util.js:39-51`
+- Rendered with `linkify`, which escapes first: `src/ui/Clipboard.jsx:35`, `src/util.js:39-51`. The desktop pane keeps the text in a textarea and lists only `http(s)://` matches as buttons that call `openLink`: `src/ui/desk/Clipboard.jsx:8,42-46`
 - Not persisted. Cleared on leave: `src/app.js:256`
 - The comment at `src/app.js:1251-1253` says the Worker relays clips when the direct link is down. The code sends them with `Transport.send`, which uses only the data channel (`src/transport.js:281-287`). A device without a live peer link gets no clip until it reconnects.
 
