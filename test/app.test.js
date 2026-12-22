@@ -56,7 +56,64 @@ describe("receiving offers", () => {
   });
 });
 
+describe("messages from a device that hasn't proved who it is", () => {
+  const laptop = (more) => app.state.devices.set("laptop", { id: "laptop", name: "Laptop", type: "laptop", verified: true, pinnedIk: "PIN", online: true, keys: {}, ...more });
+
+  it("cannot unlink or change another device", async () => {
+    laptop();
+    await app.handleMessage({ type: "bye", _from: "stranger", device: { id: "laptop" } });
+    await app.handleMessage({ type: "ping", _from: "stranger", device: { id: "laptop", name: "Hacked", v: 3 } });
+    expect(app.state.devices.get("laptop")).toMatchObject({ name: "Laptop", verified: true, pinnedIk: "PIN" });
+  });
+
+  it("cannot drop or rename a confirmed device by borrowing its id", async () => {
+    laptop({ verified: false });
+    await app.handleMessage({ type: "ping", _from: "laptop", device: { id: "laptop", name: "Hacked" } });
+    await app.handleMessage({ type: "bye", _from: "laptop", device: { id: "laptop" } });
+    expect(app.state.devices.get("laptop")).toMatchObject({ name: "Laptop", pinnedIk: "PIN" });
+  });
+
+  it("cannot mark a file delivered or start one", async () => {
+    laptop({ verified: false });
+    app.state.transfers.set("s9", { id: "s9", dir: "sent", to: "laptop", status: "sending", confirming: true });
+    await app.handleMessage({ type: "received", _from: "laptop", tid: "s9" });
+    expect(app.state.transfers.get("s9").status).toBe("sending");
+  });
+});
+
+describe("a link that drops mid-transfer", () => {
+  const hooks = () => app.Transport.hooks();
+
+  it("parks both directions, then continues without asking again", async () => {
+    app.state.devices.set("p", { id: "p", name: "P", online: true, verified: true, keys: {} });
+    const file = new File(["abcdef"], "a.txt", { lastModified: 1 });
+    app.state.transfers.set("out", { id: "out", dir: "sent", to: "p", peer: "P", name: "a.txt", status: "sending", _buffer: file });
+    app.state.incoming.set("in", { meta: { tid: "in", from: "p", size: 9 }, fid: "p|f", pending: [new Uint8Array(4)], received: 4 });
+    app.state.transfers.set("in", { id: "in", fid: "p|f", dir: "received", from: "p", status: "receiving" });
+    hooks().onClose("p");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(app.state.transfers.get("out")).toMatchObject({ status: "failed", interrupted: true });
+    expect(app.state.partials.get("p|f").received).toBe(4);
+    expect(app.state.devices.get("p")).toMatchObject({ online: false, verified: false, keys: null });
+
+    Object.assign(app.state.devices.get("p"), { online: true, verified: true, keys: {} });
+    await app.handleMessage({ type: "offer", _from: "p", tid: "in2", fid: "f", name: "b", size: 9, mime: "", resuming: true });
+    expect(sent.at(-1)).toMatchObject({ type: "accept", tid: "in2", resumeFrom: 4 });
+    expect(app.state.transfers.has("in")).toBe(false);
+    app.state.partials.clear();
+  });
+
+  it("asks before accepting a resumed file it never agreed to", async () => {
+    app.state.devices.set("p", { id: "p", name: "P", online: true, verified: true, keys: {} });
+    await app.handleMessage({ type: "offer", _from: "p", tid: "n1", fid: "new", name: "b", size: 9, resuming: true });
+    expect(sent.filter((m) => m.type === "accept")).toEqual([]);
+    expect(app.ui.modal).toBe("incoming");
+    app.answerOffer(false);
+  });
+});
+
 describe("answers to a sent file", () => {
+  beforeEach(() => { for (const id of ["a", "b"]) app.state.devices.set(id, { id, name: id, verified: true }); });
   const sending = (to) => app.state.transfers.set("s1", { id: "s1", dir: "sent", to, name: "a.txt", size: 3, status: "awaiting", _buffer: new File(["abc"], "a.txt") });
 
   it("ignores an accept from a device the file was not meant for", async () => {

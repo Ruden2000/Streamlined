@@ -81,7 +81,8 @@ function Details({ d, onSend }) {
   const s = devStatus(d);
   const trusted = isTrusted(d.id);
   const receiving = state.settings.autoAccept ? "Accept automatically (every device)" : trusted ? "Accept automatically" : "Ask before accepting";
-  const verify = d.verified ? "Codes confirmed" : s.confirming ? "Waiting for you" : d.rejected ? "Codes didn't match" : "Not confirmed yet";
+  const confirmed = !!d.pinnedIk && !d.identityChanged && !d.insecure;
+  const verify = d.insecure ? "Couldn't be verified" : confirmed ? "Codes confirmed" : s.confirming ? "Waiting for you" : d.rejected ? "Codes didn't match" : "Not confirmed yet";
   return (
     <Tile className="dk-card dk-detail" aria-labelledby="dkDetTitle">
       <CardHead id="dkDetTitle" title={d.name} sub={(TYPE_LABEL[d.type] || "Device") + " · device details"}>
@@ -107,7 +108,7 @@ function Details({ d, onSend }) {
         </div>
         <div>
           <dt>Verification</dt>
-          <dd>{verify}<small>{d.verified ? "Streamlined warns you if its identity ever changes." : "Compare the six digits on both devices once."}</small></dd>
+          <dd>{verify}<small>{d.insecure ? "Reopen Streamlined on both devices. If it keeps happening, try another Wi-Fi network." : confirmed ? "Streamlined warns you if its identity ever changes." : "Compare the six digits on both devices once."}</small></dd>
         </div>
         <div>
           <dt>Receiving from it</dt>

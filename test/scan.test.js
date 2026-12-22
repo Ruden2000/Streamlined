@@ -5,6 +5,7 @@ import { SITE_URL } from "../src/config.js";
 describe("codeFromScan", () => {
   it("reads the code out of the pairing link the QR encodes", () => {
     expect(codeFromScan(SITE_URL + "/?join=Z6UXYR")).toBe("Z6UXYR");
+    expect(codeFromScan(SITE_URL + "/#?join=Z6UXYR")).toBe("Z6UXYR");
   });
   it("accepts a bare code, normalising case and whitespace", () => {
     expect(codeFromScan("ab2cd3")).toBe("AB2CD3");

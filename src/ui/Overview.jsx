@@ -12,7 +12,7 @@ export function Pickers() {
   const sel = currentTarget();
   if (!opts.length) {
     const all = [...state.devices.values()];
-    const unconfirmed = all.some((d) => !d.me && d.online && !d.verified && !d.rejected);
+    const unconfirmed = all.some((d) => !d.me && d.online && !d.verified && !!d.digits);
     const anyLinked = all.some((d) => !d.me);
     return (
       <div className="pick-none">

@@ -26,18 +26,24 @@ Status: ✅ done · 🟡 partly done · ⬜ open
 1. ✅ **Real cross-device transport (WebRTC).** Done — see above.
 
 2. 🟡 **Harden the key exchange.**
-   *Done (1.4.0):* ephemeral P-256 ECDH with HKDF, the pairing code as salt, and a six-digit
-   verification string per device. Pairing codes now come from `crypto.getRandomValues` (they
-   used `Math.random()` before; fixed after 1.4.3). The signalling Worker rate-limits each client
-   IP at its entry point (30 room requests/min across all rooms, `/turn` on its own 30/min budget),
-   so code guessing can't fan out across rooms.
-   *Done (1.5.1):* each device has a lasting identity key that signs its session key; the pair's
-   six digits come from both identities, must be confirmed once before anything transfers, and
-   are pinned after that. An identity change blocks the device until it is confirmed again.
+   *Done (1.4.0, 1.5.1):* ephemeral P-256 ECDH, a lasting identity key per device, six digits
+   confirmed once and then pinned, codes from `crypto.getRandomValues`, and a per-IP rate limit at the
+   Worker (30 room requests/min across all rooms, `/turn` on its own 30/min budget).
+   *Done (after 1.7.0, protocol 3):* the 1.5.1 digits were a plain hash of the two identities, so a
+   relay could search for keys that gave matching digits (13 pairs found in under half a second).
+   Every connection now runs a commit-then-reveal handshake whose signatures also cover both WebRTC
+   certificates, with one key per direction and authenticated chunk headers. Control messages are
+   accepted only from the verified device they concern.
    *Still open:*
-   - Rooms never expire, and a rate limit only slows guessing: a distributed attacker with many
-     IPs still gets through eventually. Expiring idle rooms (and their stored push subscriptions)
-     would shrink the target.
+   - The pairing code has about 30 bits and the room id is a fast hash of it, so the server can work
+     the code out, and a guesser with many IPs can still join a room as an unconfirmed device. A longer
+     code inside the QR and link, and expiring idle rooms with their push subscriptions, would fix both.
+   - The "incoming file" alert crosses the Worker in plain text. Encrypting it needs a key that the
+     tray helper and the service worker can also reach.
+   - `/turn` hands relay credentials to anyone, limited only per IP.
+   - No post-quantum exchange. Add ML-KEM beside ECDH once Web Crypto has it in every target browser.
+   - Pairs confirmed on 1.7.0 or older were confirmed with the weaker digits. Their pins were kept;
+     leaving the network and pairing again re-checks them.
 
 3. ⬜ **CSAM detection: integrate a licensed service + mandated reporting.**
    `knownIllegalHashes` in `src/scanner.js` is intentionally empty. Integrate **PhotoDNA /
@@ -55,14 +61,15 @@ Status: ✅ done · 🟡 partly done · ⬜ open
 
 5. ✅ **Forward secrecy.** Done in 1.4.0.
 
-6. ⬜ **Whole-file integrity manifest.** Per-chunk AES-GCM tags catch tampering within a chunk, but
-   there is no whole-file SHA-256 or signed manifest, so dropped or reordered chunks aren't detected
-   end to end.
+6. ✅ **Whole-file integrity.** Each chunk's transfer id, position and total are authenticated with it, and
+   the receiver accepts only the next expected position and the full size, so changed, dropped,
+   repeated or reordered chunks fail the transfer. No separate whole-file hash is needed for that.
 
 7. 🟡 **Device authentication & approval.**
-   *Done:* "trusted devices" (1.3.0), which lets a specific device's offers be auto-accepted.
-   *Still open:* long-lived per-device keypairs and an explicit "approve new device" step
-   (trust-on-first-use with verification). Today anyone holding the code can join.
+   *Done:* "trusted devices" (1.3.0), which lets a specific device's offers be auto-accepted;
+   per-device identity keys and one-time confirmation (1.5.1). Holding the code lets a device appear
+   in the list, but it can't transfer until confirmed.
+   *Still open:* a way to remove one device for everyone in the network.
 
 8. ✅ **Flow control / backpressure.** Done.
 

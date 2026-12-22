@@ -11,7 +11,7 @@ function QrCode({ code }) {
   const canvas = useRef(null);
   useEffect(() => {
     if (!code || !canvas.current) return;
-    try { QR.render(canvas.current, SITE_URL + "/?join=" + code, { scale: 5, dark: "#0f1729", light: "#ffffff" }); }
+    try { QR.render(canvas.current, SITE_URL + "/#?join=" + code, { scale: 5, dark: "#0f1729", light: "#ffffff" }); }
     catch (e) { console.warn("QR render failed", e); }
   }, [code]);
   return <div className="qr-wrap"><canvas ref={canvas} width="180" height="180" aria-label="Pairing QR code" /></div>;

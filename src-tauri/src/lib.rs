@@ -8,6 +8,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -15,6 +16,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
+use tokio::time::timeout;
 
 // true while the main webview window exists/visible; gates whether the
 // background helper raises a native notification (the webview handles its own).
@@ -48,11 +50,20 @@ struct Helper {
 
 // ---- background WebSocket helper -------------------------------------------
 
+const HELPER_IDLE: Duration = Duration::from_secs(30);
+const HELPER_CONNECT: Duration = Duration::from_secs(15);
+
+fn helper_backoff(failures: u32) -> Duration {
+    Duration::from_secs((3u64 << failures.min(5)).min(60))
+}
+
 async fn run_helper(app: AppHandle, info: RoomInfo) {
     let url = format!("{}?room={}", info.signaling_url, info.room);
+    let mut failures = 0;
     loop {
-        match tokio_tungstenite::connect_async(&url).await {
-            Ok((ws, _)) => {
+        match timeout(HELPER_CONNECT, tokio_tungstenite::connect_async(&url)).await {
+            Ok(Ok((ws, _))) => {
+                failures = 0;
                 let (mut write, mut read) = ws.split();
                 // Join as a LISTENER under a distinct id. Using the webview's own
                 // device id here made the server route WebRTC signalling to
@@ -73,7 +84,22 @@ async fn run_helper(app: AppHandle, info: RoomInfo) {
                 {
                     // fall through to reconnect
                 } else {
-                    while let Some(Ok(msg)) = read.next().await {
+                    let mut waiting_for_pong = false;
+                    loop {
+                        let msg = match timeout(HELPER_IDLE, read.next()).await {
+                            Ok(Some(Ok(msg))) => msg,
+                            Ok(_) => break,
+                            Err(_) if waiting_for_pong => break,
+                            Err(_) => {
+                                waiting_for_pong = true;
+                                let ping = tokio_tungstenite::tungstenite::Message::Ping(Vec::new());
+                                if write.send(ping).await.is_err() {
+                                    break;
+                                }
+                                continue;
+                            }
+                        };
+                        waiting_for_pong = false;
                         if let tokio_tungstenite::tungstenite::Message::Text(txt) = msg {
                             if let Ok(v) = serde_json::from_str::<serde_json::Value>(&txt) {
                                 if v.get("type").and_then(|t| t.as_str()) == Some("notify") {
@@ -100,10 +126,12 @@ async fn run_helper(app: AppHandle, info: RoomInfo) {
                     }
                 }
             }
-            Err(e) => log::warn!("helper ws connect failed: {e}"),
+            Ok(Err(e)) => log::warn!("helper ws connect failed: {e}"),
+            Err(_) => log::warn!("helper ws connect timed out"),
         }
         // reconnect after a short backoff (task is aborted on leave/replace)
-        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        tokio::time::sleep(helper_backoff(failures)).await;
+        failures += 1;
     }
 }
 
@@ -397,6 +425,12 @@ mod tests {
             !super::launch_hidden(),
             "a window reopened from the tray must NOT be told to hide again"
         );
+    }
+
+    #[test]
+    fn helper_backs_off_to_a_minute_at_most() {
+        let waits: Vec<u64> = [0, 1, 2, 5, 40].iter().map(|n| super::helper_backoff(*n).as_secs()).collect();
+        assert_eq!(waits, [3, 6, 12, 60, 60]);
     }
 
     #[test]

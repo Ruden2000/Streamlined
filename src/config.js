@@ -45,17 +45,17 @@ export const CONFIG = {
 };
 
 /* Ask the signaling Worker's /turn endpoint for fresh ICE servers (STUN +
-   short-lived Cloudflare TURN). Falls back to the static STUN config above
-   if the endpoint is unreachable or no signaling URL is set. */
+   short-lived Cloudflare TURN). Null if it can't answer, so the caller keeps
+   what it has and asks again later. */
 export async function fetchIceServers() {
-  if (!CONFIG.signalingUrl) return CONFIG.iceServers;
+  if (!CONFIG.signalingUrl) return null;
   try {
     const httpBase = CONFIG.signalingUrl.replace(/^ws/, "http").replace(/\/+$/, "");
     const r = await fetch(httpBase + "/turn", { signal: AbortSignal.timeout(4000) });
     if (r.ok) {
       const d = await r.json();
-      if (Array.isArray(d.iceServers) && d.iceServers.length) return d.iceServers;
+      if (Array.isArray(d.iceServers) && d.iceServers.length && !d.error) return d.iceServers;
     }
   } catch { /* fall through */ }
-  return CONFIG.iceServers;
+  return null;
 }

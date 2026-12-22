@@ -18,6 +18,7 @@ import { createServer } from "http";
 
 const PORT = Number(process.env.PORT) || 8787;
 const MAX_ROOM = 6;
+const REPLACED = 4001;
 
 /** room id -> Map<deviceId, ws> */
 const rooms = new Map();
@@ -44,6 +45,7 @@ wss.on("connection", (ws) => {
   ws.room = null;
 
   ws.on("message", (raw) => {
+    if (String(raw) === "ping") { ws.send("pong"); return; }
     let m;
     try { m = JSON.parse(raw); } catch { return; }
 
@@ -63,7 +65,9 @@ wss.on("connection", (ws) => {
       if (!room.has(id) && [...room.values()].filter((w) => w.role !== "listener").length >= MAX_ROOM) {
         send(ws, { type: "full" }); return;
       }
+      const old = room.get(id);
       room.set(id, ws);
+      if (old && old !== ws && m.takeover) old.close(REPLACED, "replaced");
 
       const peerIds = [...room.entries()].filter(([k, w]) => k !== id && w.role !== "listener").map(([k]) => k);
       // Tell the newcomer who is already here (newcomer initiates to them).
@@ -89,6 +93,7 @@ wss.on("connection", (ws) => {
   ws.on("close", () => {
     if (ws.room && rooms.has(ws.room)) {
       const room = rooms.get(ws.room);
+      if (room.get(ws.id) !== ws) return;
       room.delete(ws.id);
       if (ws.role !== "listener") for (const [, pws] of room) send(pws, { type: "peer-left", id: ws.id });
       if (room.size === 0) rooms.delete(ws.room);

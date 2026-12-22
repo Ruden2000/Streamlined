@@ -23,6 +23,10 @@ Rather than keep the full app (and its memory footprint) running, Streamlined us
 **What the helper does NOT do:** it never sees file contents (those go peer-to-peer,
 encrypted), it does no scanning, and it holds no decrypted data. It is purely a doorbell.
 
+**Staying reachable:** after 30 seconds of silence the helper checks that its connection still
+answers. If it doesn't, the helper drops it and reconnects, waiting 3 seconds at first and at most a
+minute between tries.
+
 You can quit it entirely from the tray icon → **Quit**. If you do, you won't receive
 notifications while the app is closed (see "Closed-app notifications" below).
 

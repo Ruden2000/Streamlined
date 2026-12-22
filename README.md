@@ -4,7 +4,7 @@ Fast, private, end-to-end-encrypted file transfer — no account required. Link 
 with a pairing code or QR, then send any file type between them. Files travel **peer-to-peer over
 encrypted WebRTC**; no server ever sees their contents.
 
-**Current version: 1.4.3.** Where to find it:
+**Current version: 1.7.0.** Where to find it:
 
 | Platform | How it ships |
 |---|---|
@@ -29,19 +29,31 @@ publishing) · [`docs/BACKGROUND.md`](docs/BACKGROUND.md) (tray helper and notif
         direct path fails ──► Cloudflare TURN relay (still ciphertext only)
 ```
 
-- **Pairing:** one device creates a code (or QR); the others enter or scan it. The code is hashed
-  into a room id, so the signalling server never sees the code itself.
-- **Keys:** each session generates an ephemeral P-256 keypair; peers swap public halves and derive
-  the session key with HKDF(ECDH secret, salt = pairing code). Private halves never leave memory,
-  so recorded traffic stays unreadable even if the code later leaks (forward secrecy). The code
-  alone does not stop a relay that knows it, so each device also has a lasting ECDSA identity key
-  (non-extractable, in IndexedDB) that signs its session key. The first time two devices link,
-  both show six digits derived from the two identities; nothing transfers until the user taps
-  They match, and the identity is then pinned. A later identity change blocks the device and
-  asks again. Peers without an identity key (1.5.0 and older) can't transfer until they update.
-- **Transfer:** AES-256-GCM per chunk with a fresh IV, binary wire format, backpressure via
-  `bufferedAmount`, resumable and retryable, and large receives fold into disk-backed blobs
+- **Pairing:** one device creates a code (or QR); the others enter or scan it. The app sends the
+  server a hash of the code (the room id), and join links carry the code after a `#`, which browsers
+  don't send to a web server. The code is short, so treat it as a way to find each other, not as a
+  secret: whoever runs the server could work it out from the hash. What protects files is the device
+  check below, not the code.
+- **Keys** (`src/handshake.js`): every connection runs its own handshake. Each device makes a
+  throwaway P-256 key, first sends a commitment (a hash) to it and only then reveals it, so nobody in
+  the middle can pick a key after seeing the other side's. Each device also has a lasting ECDSA
+  identity key (non-extractable, in IndexedDB) that signs the exchange together with both ends'
+  WebRTC certificates, so a signature can't be reused on another connection. HKDF then gives one
+  AES-256-GCM key per direction. The throwaway halves never leave memory, so recorded traffic stays
+  unreadable later (forward secrecy).
+- **Confirming a device:** the first time two devices link, both show the same six digits, made from
+  that connection's secret. Nothing transfers until the user taps They match, and the other device's
+  identity is then pinned, so later connections need no digits. A changed identity blocks the device
+  and asks again. If the handshake fails, the device shows Not secure. Version 1.7.0 and older use
+  the previous handshake and show Needs update; devices already confirmed stay confirmed.
+- **Transfer:** AES-256-GCM per chunk with a fresh IV, binary wire format, and the chunk's header
+  (which file, which position) authenticated with it. Backpressure via `bufferedAmount`. A transfer
+  cut off by a lost link continues by itself when the device is back, and large receives fold into disk-backed blobs
   (IndexedDB) rather than memory. The desktop app can write straight to a chosen folder.
+- **Staying connected:** a link that drops is repaired in place (ICE restart) and rebuilt with
+  backoff if that fails. The signalling socket is checked every 20 s and reconnects by itself. Links
+  that are already open keep working while the signalling server is down. If the app is opened in a
+  second window, the newer window takes over and the older one says so.
 - **Signalling Worker:** a Durable Object per room (max 6 members). It relays handshakes, serves
   short-lived Cloudflare TURN credentials at `/turn` (STUN only if the TURN secrets aren't set), and sends closed-app notifications via Web Push (VAPID)
   and Firebase Cloud Messaging (`/subscribe`, `/fcm-register`, `/last-notify`).
@@ -61,7 +73,8 @@ Streamline/
 │  ├─ main.js            entry
 │  ├─ app.js             networking glue, transfers, history, rendering, UI
 │  ├─ transport.js       WebRTC DataChannel transport (+ BroadcastChannel fallback)
-│  ├─ crypto.js          ECDH/HKDF + AES-256-GCM via Web Crypto
+│  ├─ handshake.js       per-connection key exchange, identity check, six digits
+│  ├─ crypto.js          AES-256-GCM, hashing and the identity key via Web Crypto
 │  ├─ scanner.js         client-side, pre-encryption content scanning
 │  ├─ qr.js, scan.js     QR generation (local) and camera scanning (jsQR)
 │  ├─ store.js           IndexedDB store for encrypted re-downloadable copies
@@ -149,8 +162,8 @@ pass on `main`, then tag `vX.Y.Z`. Don't overlap releases.
 
 | Capability | Status |
 |---|---|
-| ECDH-derived session keys, forward secrecy | ✅ real (1.4.0) |
-| Identity keys, one-time code confirmation, pinning | ✅ real (1.5.1) |
+| Fresh keys per connection, forward secrecy | ✅ real |
+| Identity keys bound to the connection, one-time digit confirmation, pinning | ✅ real |
 | AES-256-GCM, per-chunk fresh IV | ✅ real |
 | WebRTC P2P transport, backpressure, resume/retry | ✅ real |
 | Cloudflare signalling Worker + TURN credentials | ✅ deployed |
@@ -192,6 +205,10 @@ files (up to 20), and an editable device name.
 ## Known limitations
 
 - Transfers behind strict/symmetric NATs depend on the Cloudflare TURN relay being reachable.
-- The 6-character pairing code is short by design; the ECDH exchange and verification string are
-  what protect the session, but the code is still the gate to joining a room.
+- The 6-character pairing code is short by design (about a billion codes). Someone who guesses it, or
+  runs the server, can join the room and appear as an unconfirmed device, but can't send, receive or
+  read anything until a person confirms the digits.
+- The "incoming file" alert (file name, size, sender's device name) passes through the Worker in
+  plain text so that a closed app can be notified.
+- No post-quantum key exchange yet.
 - Android installs come from the GitHub-release APK until a Play listing exists.

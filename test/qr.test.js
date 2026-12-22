@@ -38,7 +38,7 @@ function decode(text, scale = 5) {
 
 describe("pairing QR is readable by an independent decoder", () => {
   it("decodes the real pairing link (version 3)", () => {
-    const link = SITE_URL + "/?join=Z6UXYR";
+    const link = SITE_URL + "/#?join=Z6UXYR";
     expect(decode(link)).toBe(link);
   });
 
@@ -47,7 +47,7 @@ describe("pairing QR is readable by an independent decoder", () => {
     for (let n = 0; n < 40; n++) {
       let code = "";
       for (let i = 0; i < 6; i++) code += A[(n * 7 + i * 13 + n * i) % A.length];
-      const link = SITE_URL + "/?join=" + code;
+      const link = SITE_URL + "/#?join=" + code;
       expect(decode(link), "code " + code).toBe(link);
     }
   });
@@ -60,7 +60,7 @@ describe("pairing QR is readable by an independent decoder", () => {
   });
 
   it("still decodes at the small scale used on narrow screens", () => {
-    const link = SITE_URL + "/?join=AB2CD3";
+    const link = SITE_URL + "/#?join=AB2CD3";
     expect(decode(link, 3)).toBe(link);
   });
 });

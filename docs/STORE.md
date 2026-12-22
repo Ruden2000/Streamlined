@@ -90,9 +90,9 @@ Listing copy is in the next section, ready to paste.
 > **Private by design**
 > Every transfer is encrypted with AES-256-GCM. Devices agree on a fresh key
 > each time they connect, so even someone who later learned your pairing code
-> could not read traffic they had recorded earlier. Each connected device shows
-> a six-digit verification number you can compare to confirm the connection is
-> direct.
+> could not read traffic they had recorded earlier. The first time two
+> devices connect, both show the same six digits. Nothing transfers until you
+> confirm that they match.
 >
 > **Features**
 > • Any file type, any size

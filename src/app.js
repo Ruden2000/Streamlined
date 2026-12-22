@@ -6,6 +6,7 @@
 import { el, fmtBytes, fmtDuration, uid, isGenericName, numberedName, bytesToB64, b64ToBytes } from "./util.js";
 import { state, MAX_DEVICES, CHUNK } from "./state.js";
 import { Crypto } from "./crypto.js";
+import { Handshake, PROTO } from "./handshake.js";
 import { Scanner } from "./scanner.js";
 import { createTransport } from "./transport.js";
 import { CONFIG, fetchIceServers, APP_VERSION, UPDATE_CONFIG, VAPID_PUBLIC } from "./config.js";
@@ -94,18 +95,21 @@ async function loadHistory() {
    calling Transport.send / .stop exactly as before. */
 const Transport = {
   active: null,
+  hooks: () => ({ onMessage: handleMessage, onBinary: onBinaryFrame, onOpen: onPeerOpen, onClose: onPeerClose }),
   async start(room) {
-    const iceServers = await fetchIceServers();   // STUN + short-lived TURN from the Worker
+    const fresh = await fetchIceServers();   // STUN + short-lived TURN from the Worker
+    if (!state.network || state.network.id !== room) return;
     this.active = createTransport({
       selfId: state.device.id,
       room,
       signalingUrl: CONFIG.signalingUrl,
-      iceServers,
-      onMessage: handleMessage,
-      onBinary: onBinaryFrame,
-      onOpen: onPeerOpen,
-      onClose: onPeerClose,
-      onLive: (live) => { emit(); if (live) onResume(); }
+      iceServers: fresh || CONFIG.iceServers,
+      iceFresh: !!fresh,
+      refreshIce: fetchIceServers,
+      ...this.hooks(),
+      onLive: (live) => { emit(); if (live) onResume(); },
+      onFull: () => toast("warn", "Network full", "This network already has " + MAX_DEVICES + " devices online, so this one can't connect."),
+      onReplaced: () => toast("info", "Open in another window", "Streamlined is connected in a newer window on this device. Click here to use this one instead.")
     });
     this.active.start();
   },
@@ -116,6 +120,7 @@ const Transport = {
   resume() { if (this.active) this.active.resume(); },
   bufferedAmount(peerId) { return this.active ? this.active.bufferedAmount(peerId) : 0; },
   route(peerId) { return this.active ? this.active.route(peerId) : Promise.resolve(null); },
+  binding(peerId) { return this.active ? this.active.binding(peerId) : null; },
   stop() { if (this.active) { this.active.stop(); this.active = null; } }
 };
 
@@ -128,11 +133,7 @@ const peerRoute = new Map();
    when the channel closes. (peerId === null means "announce broadly",
    used by the BroadcastChannel backend.) */
 function selfDevice() {
-  const d = { id: state.device.id, name: state.device.name, type: state.device.type };
-  if (state.network && state.network.pub) {   // session-key handshake, signed by the device identity
-    d.pk = state.network.pub; d.ik = state.identity.pub; d.sig = state.network.sig;
-  }
-  return d;
+  return { id: state.device.id, name: state.device.name, type: state.device.type, v: PROTO };
 }
 
 /* One identity per install, kept in IndexedDB; the private half can't be read back out. */
@@ -152,14 +153,19 @@ async function loadIdentity() {
 
 function onPeerOpen(peerId) {
   const dev = selfDevice();
-  if (peerId) Transport.send({ type: "hello", _to: peerId, device: dev });
-  else Transport.send({ type: "hello", device: dev });
-  if (peerId) Transport.route(peerId).then((r) => { if (r) { peerRoute.set(peerId, r); emit(); } });
+  if (!peerId) { Transport.send({ type: "hello", device: dev }); return; }
+  Transport.send({ type: "hello", _to: peerId, device: dev });
+  openSession(peerId);
+  Transport.route(peerId).then((r) => { if (r) { peerRoute.set(peerId, r); emit(); } });
 }
 function onPeerClose(peerId) {
   // link dropped ≠ unlinked: keep the device in the roster, just mark Offline
+  closeSession(peerId);
   const d = state.devices.get(peerId);
-  if (d && !d.me) { d.online = false; emit(); }
+  if (d && !d.me) d.online = false;
+  peerRoute.delete(peerId);
+  interruptTransfers(peerId);
+  emit();
 }
 
 /* ====================================================================
@@ -174,23 +180,17 @@ async function startNetwork(code) {
   if (state.network && state.network.code === code) { emit(); return true; } // already on it
   const id = (await Crypto.sha256hex("streamlined:" + code)).slice(0, 16);
   const key = await Crypto.deriveKey(code);           // history scrambling only: the code sits in localStorage beside it
-  // Throwaway keypair for this session. Peers swap public halves on greeting
-  // and derive a per-pair key, so traffic stays unreadable later even if the
-  // pairing code leaks. The private half never leaves this device.
-  const keys = await Crypto.newSessionKeys();
-  const pub = await Crypto.exportPublic(keys);
-  // The device's lasting identity vouches for this session's key.
   state.identity = await (identityReady ||= loadIdentity());   // one shared load: two calls must not mint two identities
-  const sig = await Crypto.signSession(state.identity, code, state.device.id, pub);
   if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; } // clean up any prior network
   Transport.stop();
+  sessions.clear();
   const pushReady = state.network ? resetPush() : Promise.resolve();
-  state.network = { code, id, key, keys, pub, sig };
-  await Transport.start(id);        // fetches ICE servers, then connects; peers greeted on link open
+  state.network = { code, id, key };
   await loadHistory();
   state.devices.clear();   // drop any previous network's roster from the UI
   state.devices.set(state.device.id, { ...state.device, lastSeen: Date.now(), online: true, banned: false, me: true });
   loadRoster();            // restore paired devices (shown Offline until they reappear)
+  await Transport.start(id);        // fetches ICE servers, then connects; peers greeted on link open
   graceUntil = Date.now() + PRESENCE_TIMEOUT_MS;   // give peers time to answer before judging
   presenceTimer = setInterval(heartbeat, 4000);
   // Hand the active room to the desktop background helper so it can keep
@@ -267,69 +267,114 @@ function leaveNetwork() {
   state.clip = { text: "", ts: 0, fromName: "" };
   renderClipView(false);
   Transport.stop();
+  sessions.clear();
   resetPush();
   state.pendingOffers.clear();
   if (currentOffer) closeIncoming();
   ui.dlboxes = [];
   state.network = null; state.devices.clear(); state.transfers.clear(); state.incoming.clear();
-  state.outbox = []; state.partials.clear();
+  state.outbox = []; state.partials.clear(); arrived.clear();
   state.history = []; state.incidents = []; state.clips = [];
   emit();
   toast("good", "Left network", "This device is no longer linked.");
 }
 
 function registerDevice(d) {
-  if (!d || d.id === state.device.id) return;
-  // A peer writes its own profile, so take only the fields a profile has: a spread
-  // let it set our local flags (verified, me, pinnedIk...) on itself.
-  d = { id: d.id, name: d.name, type: DEVICE_TYPES.includes(d.type) ? d.type : "desktop", pk: d.pk, ik: d.ik, sig: d.sig };
+  if (!d || !d.id || d.id === state.device.id) return;
   const known = state.devices.has(d.id);
   if (!known && countActive() >= MAX_DEVICES) { return; } // network full — ignore
   const prev = state.devices.get(d.id) || {};
   const wasOnline = !!prev.online;
-  const next = { ...prev, ...d, lastSeen: Date.now(), online: true, banned: prev.banned || false };
-  // A new session key (peer restarted) voids the old pair key until it checks out.
-  if (d.pk !== prev.pk) Object.assign(next, { sessionKey: null, verified: false, digits: null, digitsFor: null, identityChanged: false, rejected: false });
+  // A peer writes its own profile, so take only the fields a profile has: a spread
+  // let it set our local flags (verified, me, pinnedIk...) on itself.
+  const profile = { id: d.id, name: String(d.name || "Device").slice(0, 60), type: DEVICE_TYPES.includes(d.type) ? d.type : "desktop" };
+  if (prev.pinnedIk && !prev.verified) { profile.name = prev.name; profile.type = prev.type; }
+  const next = { ...prev, ...profile, proto: Number(d.v) || 0, lastSeen: Date.now(), online: true, banned: prev.banned || false, insecure: !!sessions.get(d.id)?.failed };
   state.devices.set(d.id, next);
-  if (d.pk && prev.pk !== d.pk) establishSession(d.id, d);
-  if (!known || prev.name !== d.name || prev.type !== d.type) saveRoster();
-  if (!known || !wasOnline || d.pk !== prev.pk) { emit(); flushOutbox(); }
+  if (next.proto >= PROTO && !sessions.has(d.id)) openSession(d.id);
+  if (!known || prev.name !== next.name || prev.type !== next.type) saveRoster();
+  if (!known || !wasOnline || prev.proto !== next.proto) { emit(); flushOutbox(); }
 }
 function countActive() { return state.devices.size; }
 
-/* Work out the key this pair will use, once the peer's identity has signed it.
-   A pair is usable only after a person confirmed its digits once (pinnedIk). */
-async function establishSession(peerId, peer) {
-  if (!state.network || !state.network.keys) return;
-  const { code } = state.network;
-  try {
-    // Unsigned (pre-1.5.1 peer) or forged: no key at all, so nothing transfers.
-    if (!peer.ik || !await Crypto.verifySession(peer.ik, peer.sig, code, peerId, peer.pk)) {
-      console.warn("session key from " + peerId + " is not signed by its identity");
-      return;
+const sessions = new Map();
+const NO_SESSION = { keys: null, verified: false, digits: null, digitsFor: null, identityChanged: false, rejected: false, insecure: false };
+
+function openSession(peerId) {
+  const s = { hs: null, commit: null, chain: null };
+  sessions.set(peerId, s);
+  const d = state.devices.get(peerId);
+  if (d) Object.assign(d, NO_SESSION);
+  sessionStep(peerId, s, async () => {
+    s.hs = new Handshake({
+      identity: state.identity, code: state.network.code, selfId: state.device.id, peerId, binding: Transport.binding(peerId)
+    });
+    return s.hs.start();
+  });
+  return s;
+}
+function closeSession(peerId) {
+  sessions.delete(peerId);
+  const d = state.devices.get(peerId);
+  if (d && !d.me) Object.assign(d, NO_SESSION);
+}
+
+function sessionStep(peerId, s, work) {
+  s.chain = Promise.resolve(s.chain).then(async () => {
+    if (s.failed || sessions.get(peerId) !== s) return;
+    try {
+      const reply = await work();
+      if (reply && sessions.get(peerId) === s) Transport.send({ type: "hs", _to: peerId, ...reply });
+    } catch (e) {
+      s.failed = true;
+      console.warn("handshake with " + peerId + " failed", e);
+      if (sessions.get(peerId) !== s) return;
+      Transport.send({ type: "hs", _to: peerId, step: 0 });
+      const d = state.devices.get(peerId);
+      if (!d) return;
+      Object.assign(d, NO_SESSION, { insecure: true });
+      emit();
+      toast("danger", "Connection not secure", d.name + " couldn't prove who it is, so nothing transfers with it. Something may be interfering with the connection.");
     }
-    const [sessionKey, digits] = await Promise.all([
-      Crypto.deriveSessionKey(state.network.keys.privateKey, peer.pk, code, state.device.id, peerId),
-      Crypto.pairDigits(state.identity.pub, peer.ik, code)
-    ]);
-    const d = state.devices.get(peerId);
-    if (!d || d.pk !== peer.pk) return;   // superseded while we worked
-    d.sessionKey = sessionKey;
-    d.digits = digits;
-    d.digitsFor = peer.ik;   // the identity those digits vouch for; d.ik follows every ping
-    d.verified = !!d.pinnedIk && d.pinnedIk === peer.ik;
-    d.rejected = !d.verified && rejectedIdentities.has(peer.ik);
-    if (d.rejected) d.digits = null;   // already said no this session: don't ask again
-    d.identityChanged = !d.rejected && !!d.pinnedIk && d.pinnedIk !== peer.ik;
-    if (d.identityChanged) toast("danger", "Device identity changed",
-      d.name + " is presenting a different identity. Nothing transfers until you compare the code on both devices again.");
-    emit();
-    if (d.verified) onConfirmed(d);
-  } catch (e) { console.warn("session key exchange failed", e); }
+  });
+}
+
+function onHandshake(msg) {
+  if (!state.network) return;
+  const from = msg._from;
+  let s = sessions.get(from);
+  if (msg.step === 1) {
+    if (s && s.commit === msg.commit) return;
+    if (!s || s.commit) s = openSession(from);
+    s.commit = msg.commit;
+    sessionStep(from, s, () => s.hs.onCommit(msg.commit));
+  } else if (msg.step === 0) {
+    if (s && !s.failed) sessionStep(from, s, () => { throw new Error("refused by the other device"); });
+  } else if (s) {
+    sessionStep(from, s, async () => settleSession(from, await s.hs.onReveal(msg)));
+  }
+}
+
+/* A pair is usable only after a person confirmed its digits once (pinnedIk). */
+function settleSession(peerId, { ik, keys, digits }) {
+  const d = state.devices.get(peerId);
+  if (!d) return;
+  const verified = !!d.pinnedIk && d.pinnedIk === ik;
+  const rejected = !verified && rejectedIdentities.has(ik);
+  Object.assign(d, NO_SESSION, {
+    keys, digitsFor: ik, verified, rejected,
+    digits: rejected ? null : digits,   // already said no this session: don't ask again
+    identityChanged: !rejected && !!d.pinnedIk && !verified
+  });
+  if (d.identityChanged) toast("danger", "Device identity changed",
+    d.name + " is presenting a different identity. Nothing transfers until you compare the code on both devices again.");
+  emit();
+  if (verified) onConfirmed(d);
 }
 
 /* A device just became usable: drain the queue and swap clipboards. */
 function onConfirmed(d) {
+  resumeInterrupted(d.id);
   flushOutbox();
   if (state.clip.text && clipShared(d.id)) sendClip([d.id]);
   const held = d.pendingClip;
@@ -339,7 +384,7 @@ function onConfirmed(d) {
 
 function keyForPeer(peerId) {
   const d = state.devices.get(peerId);
-  return d && d.verified ? d.sessionKey : null;
+  return d && d.verified ? d.keys : null;
 }
 
 function canSendTo(d) { return !d.me && !d.banned && d.online && d.verified; }
@@ -349,7 +394,7 @@ function confirmPair(peerId, match) {
   const d = state.devices.get(peerId);
   if (!d || !d.digitsFor) return;
   if (match) {
-    Object.assign(d, { pinnedIk: d.digitsFor, verified: !!d.sessionKey, identityChanged: false });
+    Object.assign(d, { pinnedIk: d.digitsFor, verified: !!d.keys, identityChanged: false });
     saveRoster(); emit();
     if (d.verified) onConfirmed(d);
     toast("good", "Device confirmed", d.name + " can send and receive now.");
@@ -364,6 +409,7 @@ function confirmPair(peerId, match) {
 }
 // Identities the person said didn't match; until restart, so a mis-tap can be undone.
 const rejectedIdentities = new Set();
+const CLIP_AAD = new TextEncoder().encode("clip");
 
 /* ---- persistent roster: paired devices stay linked (listed) across
         restarts and offline periods, until the user leaves the network ---- */
@@ -388,30 +434,37 @@ function loadRoster() {
    MESSAGE HANDLING
    ==================================================================== */
 async function handleMessage(msg) {
+  const from = msg._from;
   switch (msg.type) {
+    case "hs":          onHandshake(msg); return;
+    case "notify":      onNotify(msg); return;
     case "hello":
-      registerDevice(msg.device);
-      // respond so the newcomer learns about us
-      Transport.send({ type: "welcome", _to: msg.device.id, device: selfDevice() });
-      break;
     case "welcome":
     case "ping":
+      if (!msg.device || msg.device.id !== from) return;
       registerDevice(msg.device);
-      break;
-    case "bye": {
+      // respond so the newcomer learns about us
+      if (msg.type === "hello") Transport.send({ type: "welcome", _to: from, device: selfDevice() });
+      return;
+  }
+  const s = sessions.get(from);
+  if (s) await s.chain;
+  const d = state.devices.get(from);
+  const trusted = !!d && !!d.verified;
+  switch (msg.type) {
+    case "bye":
       // an explicit "bye" means the device chose to leave — unlink it fully
-      const dv = msg.device && state.devices.get(msg.device.id);
-      if (dv && !dv.me) { state.devices.delete(msg.device.id); saveRoster(); emit(); }
-      break;
-    }
-    case "notify":      onNotify(msg); break;
-    case "clip":        onClip(msg); break;
-    case "offer":       await onOffer(msg); break;
+      if (d && !d.me && (trusted || !d.pinnedIk)) { state.devices.delete(from); saveRoster(); emit(); }
+      return;
+    case "clip":        onClip(msg); return;
+    case "offer":       await onOffer(msg); return;
+  }
+  if (!trusted) return;
+  switch (msg.type) {
     case "accept":      onAccept(msg); break;
     case "decline":     onDecline(msg); break;
-    case "chunk":       await onChunk(msg); break;
     case "complete":    await onComplete(msg); break;
-    case "received":    if (state.transfers.get(msg.tid)?.to === msg._from) markDelivered(msg.tid); break;
+    case "received":    markDelivered(msg.tid, from); break;
   }
 }
 
@@ -543,24 +596,27 @@ async function sendOneFile(file, targetId, opts) {
     // An offer nobody answers must not hang forever — time it out so the row
     // becomes retryable instead of a permanent ghost.
     rec._offerTimer = setTimeout(() => failTransfer(tid, "No response from " + rec.peer), OFFER_TIMEOUT_MS);
+    rec.resuming = !!(opts && opts.resuming);
     emit();
-    Transport.send({ type: "offer", _to: to, tid, fid: fileId(file), name: rec.name, size: rec.size, mime: rec.type });
+    Transport.send({ type: "offer", _to: to, tid, fid: fileId(file), name: rec.name, size: rec.size, mime: rec.type, resuming: rec.resuming });
   }
 }
 
 /* ====================================================================
-   BINARY WIRE FORMAT (v2)
+   BINARY WIRE FORMAT (v3)
    --------------------------------------------------------------------
-   [uint32 LE header length][UTF-8 JSON header][raw ciphertext]
+   [uint32 LE header length][UTF-8 JSON header][12-byte IV][raw ciphertext]
 
    File payloads used to be base64'd into a JSON message, which inflated every
    byte by a third and forced two extra copies. The header stays JSON (it is
-   tiny and easy to evolve); the ciphertext rides as raw bytes. Receivers
-   advertise support in their "accept", so a device on an older build simply
-   keeps getting the legacy JSON chunks.
+   tiny and easy to evolve); the ciphertext rides as raw bytes. The header is
+   authenticated with the chunk, so its transfer id and offset can't be altered.
    ==================================================================== */
-function encodeFrame(header, payload) {
+async function sealFrame(key, header, plain) {
   const hdr = new TextEncoder().encode(JSON.stringify(header));
+  const { iv, ct } = await Crypto.encryptRaw(key, plain, hdr);
+  const payload = new Uint8Array(iv.length + ct.length);
+  payload.set(iv); payload.set(ct, iv.length);
   const buf = new ArrayBuffer(4 + hdr.length + payload.length);
   new DataView(buf).setUint32(0, hdr.length, true);
   const u8 = new Uint8Array(buf);
@@ -574,7 +630,8 @@ function decodeFrame(buf) {
   if (hlen <= 0 || 4 + hlen > buf.byteLength) return null;
   try {
     const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hlen)));
-    return { header, payload: new Uint8Array(buf, 4 + hlen) };
+    const hdr = new Uint8Array(buf, 4, hlen), body = new Uint8Array(buf, 4 + hlen);
+    return { header, open: (key) => Crypto.decryptRaw(key, body.subarray(0, 12), body.subarray(12), hdr) };
   } catch { return null; }
 }
 
@@ -614,12 +671,38 @@ function failTransfer(tid, reason) {
   emit();
 }
 
+function interruptTransfers(peerId) {
+  for (const rec of [...state.transfers.values()]) {
+    if (rec.dir !== "sent" || rec.to !== peerId || (rec.status !== "sending" && rec.status !== "awaiting")) continue;
+    failTransfer(rec.id, "Connection lost. It continues when " + rec.peer + " is back.");
+    rec.interrupted = true;
+  }
+  for (const [tid, meta] of [...state.pendingOffers]) if (meta.from === peerId) {
+    state.pendingOffers.delete(tid);
+    if (currentOffer && currentOffer.tid === tid) closeIncoming();
+  }
+  for (const [tid, inc] of [...state.incoming]) if (inc.meta.from === peerId) {
+    Promise.resolve(inc.chain).then(() => {
+      if (state.incoming.get(tid) !== inc) return;
+      clearReceiveWatchdog(tid);
+      stashPartial(tid, true);
+      state.incoming.delete(tid);
+      failTransfer(tid, "Connection lost. It continues when " + deviceName(peerId) + " is back.");
+      finishDownloadBox(tid, "failed");
+    });
+  }
+}
+function resumeInterrupted(peerId) {
+  const again = [...state.transfers.values()].filter((r) => r.dir === "sent" && r.to === peerId && r.interrupted && r.status === "failed" && r._buffer);
+  for (const rec of again) state.transfers.delete(rec.id);
+  (async () => { for (const rec of again) await sendOneFile(rec._buffer, rec.to, { notified: true, resuming: true }); })();
+}
+
 async function onAccept(msg) {
   const rec = state.transfers.get(msg.tid);
   if (!rec) { Transport.send({ type: "decline", _to: msg._from, tid: msg.tid, reason: "That offer expired" }); return; }
-  if (rec.dir !== "sent" || msg._from !== rec.to) return;
+  if (rec.dir !== "sent" || msg._from !== rec.to || rec.status === "sending") return;
   clearTimeout(rec._offerTimer);
-  rec.bin = !!msg.bin;                                   // receiver understands binary frames
   rec.resumeFrom = Math.max(0, Math.min(msg.resumeFrom || 0, rec.size));
   if (rec.resumeFrom) toast("info", "Resuming", '"' + rec.name + '" continues from ' + fmtBytes(rec.resumeFrom) + ".");
   await streamFile(rec);
@@ -645,8 +728,8 @@ function onDecline(msg) {
 async function streamFile(rec) {
   const file = rec._buffer;
   if (!file) return;
-  const total = file.size, key = keyForPeer(rec.to);   // per-pair session key
-  if (!key) { failTransfer(rec.id, rec.peer + " isn't confirmed on this device right now"); return; }
+  const total = file.size, keys = keyForPeer(rec.to);   // this connection's keys
+  if (!keys) { failTransfer(rec.id, rec.peer + " isn't confirmed on this device right now"); return; }
   let offset = rec.resumeFrom || 0, yielded = 0;
   rec.status = "sending";
   emit();   // the receiver accepted: flip the status cell once; progress after this is patched in place
@@ -658,17 +741,10 @@ async function streamFile(rec) {
       while (Transport.bufferedAmount(rec.to) > 4 * 1024 * 1024) await new Promise((r) => setTimeout(r, 20));
       // If the peer vanishes mid-stream, stop instead of "sending" into a void
       // at 100% while nothing arrives.
-      const peer = state.devices.get(rec.to);
-      if (!peer || !peer.online) throw new Error("Lost connection to " + rec.peer);
-      if (rec.status !== "sending") throw new Error(rec.error || "Stopped");   // receiver gave up
-      if (rec.bin) {
-        const { iv, ct } = await Crypto.encryptRaw(key, buf);
-        const frame = encodeFrame({ t: "c", tid: rec.id, off: offset, total, iv: bytesToB64(iv) }, ct);
-        if (!Transport.sendRaw(rec.to, frame)) throw new Error("Lost connection to " + rec.peer);
-      } else {
-        const { iv, ct } = await Crypto.encrypt(key, buf);
-        Transport.send({ type: "chunk", _to: rec.to, tid: rec.id, iv, ct, off: offset, total });
-      }
+      if (rec.status !== "sending") return;
+      const frame = await sealFrame(keys.send, { t: "c", tid: rec.id, off: offset, total }, buf);
+      if (rec.status !== "sending") return;
+      if (!Transport.sendRaw(rec.to, frame)) throw new Error("Lost connection to " + rec.peer);
       offset += buf.length;
       rec.sent = offset; rec.progress = Math.round((offset / total) * 100);
       noteProgress(rec, offset);
@@ -680,10 +756,9 @@ async function streamFile(rec) {
     }
     Transport.send({ type: "complete", _to: rec.to, tid: rec.id, name: rec.name, size: rec.size, mime: rec.type });
     // Not "Delivered" until the receiver has rebuilt and scanned it: a block or a
-    // bad reassembly comes back as a decline. 1.5.0 receivers never answer, so
-    // silence eventually counts as delivered.
+    // bad reassembly comes back as a decline.
     rec.confirming = true; emit();
-    rec._ackTimer = setTimeout(() => markDelivered(rec.id), RECEIPT_WAIT_MS);
+    rec._ackTimer = setTimeout(() => failTransfer(rec.id, rec.peer + " never confirmed it arrived"), RECEIPT_WAIT_MS);
   } catch (e) {
     // keep _buffer so the row's Retry button can resend without re-picking
     console.warn("send failed", e);
@@ -692,12 +767,13 @@ async function streamFile(rec) {
   }
 }
 
-const RECEIPT_WAIT_MS = 60_000;
+const RECEIPT_WAIT_MS = 5 * 60_000;
 
-function markDelivered(tid) {
+function markDelivered(tid, from) {
   const rec = state.transfers.get(tid);
-  if (!rec || rec.dir !== "sent" || rec.status !== "sending" || !rec.confirming) return;
-  clearTimeout(rec._ackTimer);
+  if (!rec || rec.dir !== "sent" || rec.to !== from) return;
+  if (!(rec.status === "sending" && rec.confirming) && !(rec.status === "awaiting" && rec.resuming)) return;
+  clearTimeout(rec._ackTimer); clearTimeout(rec._offerTimer);
   // Leaves the live board at once; its history row flips in as "Delivered", keeping the route.
   rec.status = "done"; rec.progress = 100; rec._buffer = null;
   state.transfers.delete(rec.id); emit();
@@ -722,15 +798,18 @@ async function onOffer(msg) {
     Transport.send({ type: "decline", _to: msg._from, tid: msg.tid, reason: "The receiving device hasn't confirmed this device's code yet" });
     return;
   }
-  const meta = { tid: msg.tid, fid: msg.fid || null, name: msg.name, size: msg.size, mime: msg.mime, from: msg._from };
+  const meta = { tid: msg.tid, fid: msg.fid ? msg._from + "|" + msg.fid : null, name: String(msg.name), size: Number(msg.size) || 0, mime: String(msg.mime || ""), from: msg._from };
+  if (msg.resuming && arrived.has(meta.fid)) { Transport.send({ type: "received", _to: meta.from, tid: meta.tid }); return; }
+  const interrupted = meta.fid && state.partials.get(meta.fid);
   // Global auto-accept, or this one device marked as trusted.
-  if (state.settings.autoAccept || isTrusted(msg._from)) { acceptOffer(meta); return; }
+  if (state.settings.autoAccept || isTrusted(msg._from) || (msg.resuming && interrupted)) { acceptOffer(meta); return; }
   state.pendingOffers.set(msg.tid, meta);
   // Only one prompt fits on screen. A second offer used to overwrite the first,
   // which then could never be accepted or declined - it just timed out on the
   // sender. Extra offers now wait their turn.
   showNextOffer();
 }
+const arrived = new Set();
 // A sender that dies mid-transfer used to leave the receiver stuck at a
 // partial percentage forever, pinning every received chunk in memory. Each
 // incoming file now carries a watchdog that is refreshed on every chunk.
@@ -757,22 +836,21 @@ function acceptOffer(meta) {
   // Reuse anything already received for this same file, so an interrupted
   // transfer continues instead of starting from zero.
   const part = meta.fid ? state.partials.get(meta.fid) : null;
+  if (meta.fid) for (const t of [...state.transfers.values()]) if (t.fid === meta.fid && t.status === "failed") state.transfers.delete(t.id);
   state.incoming.set(meta.tid, {
     meta,
     fid: meta.fid || null,
     blob: part ? part.blob : null,        // bytes already folded to disk-backed storage
     pending: [],
     pendingBytes: 0,
-    ordered: part ? part.ordered !== false : true,
     received: part ? part.received : 0
   });
-  const rec = { id: meta.tid, name: meta.name, size: meta.size, type: meta.mime, dir: "received", peer: deviceName(meta.from), from: meta.from, ts: Date.now(), progress: 0, status: "receiving", scan: "clean" };
+  const rec = { id: meta.tid, fid: meta.fid, name: meta.name, size: meta.size, type: meta.mime, dir: "received", peer: deviceName(meta.from), from: meta.from, ts: Date.now(), progress: 0, status: "receiving", scan: "clean" };
   state.transfers.set(meta.tid, rec); emit();
   showDownloadBox(rec);
   armReceiveWatchdog(meta.tid);
   Transport.send({
     type: "accept", _to: meta.from, tid: meta.tid,
-    bin: 1,                                   // this build understands binary frames
     resumeFrom: (part ? part.received : 0)
   });
 }
@@ -796,24 +874,23 @@ function finishDownloadBox(tid, status) {
 function declineOffer(meta) { Transport.send({ type: "decline", _to: meta.from, tid: meta.tid }); }
 
 /* Keep what we already have so a retry can resume rather than restart. */
-function stashPartial(tid) {
+function stashPartial(tid, evenEmpty) {
   const inc = state.incoming.get(tid);
-  if (!inc || !inc.fid || inc.received <= 0 || !inc.ordered) return;
+  if (!inc || !inc.fid || (inc.received <= 0 && !evenEmpty)) return;
   flushPending(inc);                       // fold before parking it
-  state.partials.set(inc.fid, { blob: inc.blob, received: inc.received, ordered: inc.ordered });
+  state.partials.set(inc.fid, { blob: inc.blob, received: inc.received });
 }
 
 /* Incoming bytes are folded into a Blob every few megabytes instead of being
    kept as thousands of live typed arrays. Browsers back large Blobs with disk,
    so a big file no longer has to fit in RAM — which is what previously made a
    long video able to take the whole tab down. Chunks arrive in order on an
-   ordered DataChannel; if that assumption is ever violated we keep the old
-   buffer-everything-and-sort path for that transfer. */
+   ordered DataChannel; one that doesn't continue the file fails the transfer. */
 const FLUSH_BYTES = 4 * 1024 * 1024;
 
 function flushPending(inc) {
-  if (!inc.ordered || !inc.pending.length) return;
-  const parts = inc.pending.map((c) => c.bytes);
+  if (!inc.pending.length) return;
+  const parts = inc.pending;
   inc.blob = inc.blob ? new Blob([inc.blob, ...parts]) : new Blob(parts);
   inc.pending = [];
   inc.pendingBytes = 0;
@@ -822,10 +899,6 @@ function flushPending(inc) {
 /* Collapse whatever we hold into one Blob, whatever path we took. */
 function finalizeIncoming(inc, mime) {
   const type = mime || "application/octet-stream";
-  if (!inc.ordered) {
-    const sorted = inc.pending.slice().sort((a, b) => a.off - b.off).map((c) => c.bytes);
-    return inc.blob ? new Blob([inc.blob, ...sorted], { type }) : new Blob(sorted, { type });
-  }
   flushPending(inc);
   return inc.blob ? new Blob([inc.blob], { type }) : new Blob([], { type });
 }
@@ -833,11 +906,11 @@ function finalizeIncoming(inc, mime) {
 function ingestChunk(tid, off, bytes, total) {
   const inc = state.incoming.get(tid);
   if (!inc) return;
-  if (off !== inc.received) inc.ordered = false;   // out of order: stay on the safe path
-  inc.pending.push({ off, bytes });
+  if (off !== inc.received || off + bytes.length > inc.meta.size) throw new Error("chunk does not continue the file");
+  inc.pending.push(bytes);
   inc.pendingBytes += bytes.length;
   inc.received += bytes.length;
-  if (inc.ordered && inc.pendingBytes >= FLUSH_BYTES) flushPending(inc);
+  if (inc.pendingBytes >= FLUSH_BYTES) flushPending(inc);
   armReceiveWatchdog(tid);   // progress means the sender is alive
   const rec = state.transfers.get(tid);
   if (rec && total) {
@@ -877,17 +950,15 @@ function queueChunk(tid, from, work) {
   });
 }
 
-/* Binary payload frames (v2 wire format). */
+/* Binary payload frames. */
 function onBinaryFrame(peerId, buf) {
   const f = decodeFrame(buf);
   if (!f || !f.header || f.header.t !== "c") return;
-  const { tid, off, total, iv } = f.header;
-  queueChunk(tid, peerId, async () => [off, await Crypto.decryptRaw(keyForPeer(peerId), b64ToBytes(iv), f.payload), total]);
-}
-
-/* Legacy JSON+base64 chunks, still accepted from older builds. */
-function onChunk(msg) {
-  queueChunk(msg.tid, msg._from, async () => [msg.off, await Crypto.decrypt(keyForPeer(msg._from), msg.iv, msg.ct), msg.total]);
+  const { tid, off, total } = f.header;
+  const keys = keyForPeer(peerId);
+  if (!keys) return;
+  state.devices.get(peerId).lastSeen = Date.now();
+  queueChunk(tid, peerId, async () => [off, await f.open(keys.recv), total]);
 }
 
 async function onComplete(msg) {
@@ -897,20 +968,20 @@ async function onComplete(msg) {
   await inc.chain;                                    // every chunk already sent is in
   if (state.incoming.get(msg.tid) !== inc) return;    // a chunk failed meanwhile
   clearReceiveWatchdog(msg.tid);
+  const { name, size, mime } = inc.meta;
   // A short file must not be saved and confirmed as delivered.
-  if (inc.received !== inc.meta.size) {
+  if (inc.received !== size) {
     tellSenderFailed(msg.tid, "The file arrived incomplete");
-    if (inc.received < inc.meta.size) stashPartial(msg.tid);   // too many bytes: nothing worth resuming
+    stashPartial(msg.tid);
     state.incoming.delete(msg.tid);
     failTransfer(msg.tid, "Arrived incomplete");
     finishDownloadBox(msg.tid, "failed");
     return;
   }
-  if (inc.fid) state.partials.delete(inc.fid);
-  const blob = finalizeIncoming(inc, msg.mime);
+  const blob = finalizeIncoming(inc, mime);
 
   // Defense in depth: receiver re-scans the reassembled plaintext.
-  const fileForScan = new File([blob], msg.name, { type: msg.mime });
+  const fileForScan = new File([blob], name, { type: mime });
   const verdict = await Scanner.scan(fileForScan);
   if (!verdict.allowed) {
     rec.status = "blocked"; rec.scan = "blocked"; emit();
@@ -923,6 +994,7 @@ async function onComplete(msg) {
     return;
   }
 
+  if (inc.fid) { state.partials.delete(inc.fid); arrived.add(inc.fid); }
   Transport.send({ type: "received", _to: msg._from, tid: msg.tid });
   // Leaves the live board at once; its history row flips in as "Arrived", keeping the route.
   rec.status = "done"; rec.progress = 100;
@@ -930,20 +1002,20 @@ async function onComplete(msg) {
   finishDownloadBox(msg.tid, "done");
   // The file arrived intact; only the re-downloadable COPY is optional, so a
   // read failure must not sink the whole delivery.
-  const entry = addHistory({ name: msg.name, size: msg.size, type: msg.mime, dir: "received", peer: rec.peer, status: "received", scan: "clean", route: peerRoute.get(rec.from) });
+  const entry = addHistory({ name: name, size: size, type: mime, dir: "received", peer: rec.peer, status: "received", scan: "clean", route: peerRoute.get(rec.from) });
   saveCopy(entry.id, blob);   // encrypted, in IndexedDB, capped by the setting
   // A nominated folder means "always put files there"; otherwise honour the
   // auto-save switch and use the normal download path.
   // deliverFile falls back to a normal download when the folder write can't
   // happen (too large, folder gone), so the file is never left nowhere.
   if (state.settings.saveFolder && folderSaveAvailable()) {
-    deliverFile(blob, ownFolderFor(rec.from) + msg.name).then((res) => {
+    deliverFile(blob, ownFolderFor(rec.from) + name).then((res) => {
       if (res.path) { entry.savedPath = res.path; saveHistory(); emit(); }
     });
-  } else if (state.settings.autoSave) saveBlobToDisk(blob, msg.name);
+  } else if (state.settings.autoSave) saveBlobToDisk(blob, name);
   state.incoming.delete(msg.tid);
   chime();
-  toast("good", "File received", msg.name);
+  toast("good", "File received", name);
 }
 
 /* ====================================================================
@@ -1241,7 +1313,7 @@ function retryTransfer(id) {
   const t = state.transfers.get(id);
   if (!t || !t._buffer) return;
   state.transfers.delete(id); emit();
-  sendOneFile(t._buffer, t.to);
+  sendOneFile(t._buffer, t.to, { resuming: !!t.interrupted });
 }
 
 function renameDevice(name) {
@@ -1341,7 +1413,7 @@ async function sendClip(ids) {
   for (const id of ids) {
     const key = keyForPeer(id);
     if (!key) continue;
-    const { iv, ct } = await Crypto.encrypt(key, body);
+    const { iv, ct } = await Crypto.encrypt(key.send, body, CLIP_AAD);
     Transport.send({ type: "clip", _to: id, iv, ct });
   }
 }
@@ -1351,7 +1423,7 @@ async function onClip(msg) {
   if (!clipShared(d.id)) return;
   const key = keyForPeer(msg._from);
   if (!key) { d.pendingClip = msg; return; }       // opened once this device is confirmed
-  try { msg = JSON.parse(new TextDecoder().decode(await Crypto.decrypt(key, msg.iv, msg.ct))); }
+  try { msg = JSON.parse(new TextDecoder().decode(await Crypto.decrypt(key.recv, msg.iv, msg.ct, CLIP_AAD))); }
   catch { return; }
   if (typeof msg.text !== "string") return;
   if (msg.ts && state.clip.ts && msg.ts <= state.clip.ts) return;   // stale update
@@ -1884,6 +1956,7 @@ function init() {
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") onResume(); });
   window.addEventListener("focus", onResume);
   window.addEventListener("online", onResume);
+  window.addEventListener("hashchange", () => { if (/[?&#]join=/.test(location.hash)) location.reload(); });
 
   // Paste anything (a screenshot, a copied file) straight into the app.
   document.addEventListener("paste", (e) => {
@@ -1930,10 +2003,10 @@ function init() {
     }
   } catch { /* ignore */ }
 
-  // Scanned or shared link: ?join=CODE joins straight away.
+  // Scanned or shared link: #?join=CODE joins straight away (older links used ?join=).
   let joinParam = null;
   try {
-    joinParam = new URLSearchParams(location.search).get("join");
+    joinParam = new URLSearchParams(location.search).get("join") || new URLSearchParams(location.hash.replace(/^#\??/, "")).get("join");
     if (joinParam) {
       joinParam = joinParam.toUpperCase();
       history.replaceState({}, "", location.pathname);   // don't re-join on refresh

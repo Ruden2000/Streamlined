@@ -1,17 +1,19 @@
 import { motion } from "motion/react";
 import { state, MAX_DEVICES, peerRoute, sortedDevices, countActive, isTrusted, confirmPair, toggleTrust, forgetDevice, leaveNetwork, openLinkModal } from "../app.js";
+import { PROTO } from "../handshake.js";
 import { Tile, Empty, rise, ROUTE_LABEL, ROUTE_TITLE } from "./parts.jsx";
 import { IconLink, IconPlus, DeviceIcon } from "./icons.jsx";
 
 function statusOf(d) {
   const confirming = !d.me && d.online && !d.verified && !!d.digits;
   const text = d.banned ? "Quarantined" : d.me ? "This device"
+    : d.online && d.insecure ? "Not secure"
     : d.online && d.rejected ? "Codes didn't match"
     : d.online && d.identityChanged ? "Identity changed"
     : confirming ? "Compare code"
-    : d.online && !d.verified ? "Needs update"
+    : d.online && !d.verified ? (d.proto < PROTO ? "Needs update" : "Connecting…")
     : d.online ? "Online" : "Offline, still linked";
-  const tone = d.banned || d.rejected || d.identityChanged ? "danger" : confirming ? "warn" : d.me || (d.online && d.verified) ? "good" : "idle";
+  const tone = d.banned || d.insecure || d.rejected || d.identityChanged ? "danger" : confirming ? "warn" : d.me || (d.online && d.verified) ? "good" : "idle";
   return { confirming, text, tone };
 }
 

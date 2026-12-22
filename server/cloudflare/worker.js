@@ -19,8 +19,19 @@ const MAX_ROOM = 6;
 const NOTIFY_TTL_MS = 5 * 60 * 1000;
 // Minimum time between closed-app pushes triggered by one socket.
 const PUSH_GAP_MS = 2000;
+const MAX_MESSAGE = 64 * 1024;
+const MAX_REGISTRATIONS = 12;
+const REPLACED = 4001;
+const PUSH_HOSTS = /^(fcm\.googleapis\.com|([\w-]+\.)*push\.apple\.com|([\w-]+\.)*push\.services\.mozilla\.com|([\w-]+\.)*notify\.windows\.com)$/;
+export function isPushEndpoint(endpoint) {
+  try { const u = new URL(endpoint); return u.protocol === "https:" && !u.port && PUSH_HOSTS.test(u.hostname); }
+  catch { return false; }
+}
+const text = (v, max) => (typeof v === "string" ? v.slice(0, max) : undefined);
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "content-type" };
 function json(obj, extra) { return new Response(JSON.stringify(obj), { headers: { "content-type": "application/json", ...CORS, ...(extra || {}) } }); }
+
+const refuse = () => new Response(JSON.stringify({ ok: false }), { status: 400, headers: { "content-type": "application/json", ...CORS } });
 
 export class SignalingRoom {
   constructor(state, env) {
@@ -32,6 +43,9 @@ export class SignalingRoom {
     this.state.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS fcm (token TEXT PRIMARY KEY, device_id TEXT)"
     );
+    if (this.state.setWebSocketAutoResponse) {
+      this.state.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+    }
   }
 
   async fetch(request) {
@@ -42,7 +56,8 @@ export class SignalingRoom {
     // Register / refresh a Web Push subscription for this room.
     if (url.pathname === "/subscribe" && request.method === "POST") {
       const body = await request.json().catch(() => null);
-      if (!body || !body.subscription || !body.subscription.endpoint) return json({ ok: false }, { status: 400 });
+      if (!body || !body.subscription || !isPushEndpoint(body.subscription.endpoint)) return refuse();
+      this._makeRoom("subs", body.deviceId);
       this.state.storage.sql.exec(
         "INSERT OR REPLACE INTO subs(endpoint, device_id, sub) VALUES (?,?,?)",
         body.subscription.endpoint,
@@ -55,7 +70,8 @@ export class SignalingRoom {
     // Register / refresh a native-Android FCM token for this room.
     if (url.pathname === "/fcm-register" && request.method === "POST") {
       const body = await request.json().catch(() => null);
-      if (!body || !body.token) return json({ ok: false }, { status: 400 });
+      if (!body || !text(body.token, 4096)) return refuse();
+      this._makeRoom("fcm", body.deviceId);
       this.state.storage.sql.exec(
         "INSERT OR REPLACE INTO fcm(token, device_id) VALUES (?,?)",
         String(body.token),
@@ -87,29 +103,38 @@ export class SignalingRoom {
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  _makeRoom(table, deviceId) {
+    this.state.storage.sql.exec(`DELETE FROM ${table} WHERE device_id = ?`, String(deviceId || ""));
+    this.state.storage.sql.exec(
+      `DELETE FROM ${table} WHERE rowid NOT IN (SELECT rowid FROM ${table} ORDER BY rowid DESC LIMIT ?)`, MAX_REGISTRATIONS - 1);
+  }
+
   // Peer ids only — "listener" sockets (the desktop tray helper) are deliberately
   // excluded: they take no part in the WebRTC mesh, are not announced as peers,
   // and must not consume a room slot. They still receive "notify" fanout.
   _ids(except) {
-    return this.state.getWebSockets()
+    return [...new Set(this.state.getWebSockets()
       .map((ws) => ws.deserializeAttachment() || {})
       .filter((a) => a.id && a.id !== except && a.role !== "listener")
-      .map((a) => a.id);
+      .map((a) => a.id))];
   }
   _byId(id) {
-    return this.state.getWebSockets().find((ws) => {
-      const a = ws.deserializeAttachment() || {};
-      return a.id === id && a.role !== "listener";
-    });
+    return this.state.getWebSockets()
+      .map((ws) => ({ ws, a: ws.deserializeAttachment() || {} }))
+      .filter(({ a }) => a.id === id && a.role !== "listener")
+      .sort((x, y) => (y.a.at || 0) - (x.a.at || 0))
+      .map(({ ws }) => ws)[0];
   }
   _send(ws, obj) { try { ws.send(JSON.stringify(obj)); } catch {} }
 
   async webSocketMessage(ws, raw) {
+    if (typeof raw !== "string" || raw.length > MAX_MESSAGE) return;
     let m;
     try { m = JSON.parse(raw); } catch { return; }
+    if (!m) return;
 
     if (m.type === "join") {
-      const id = String(m.id || "");
+      const id = String(m.id || "").slice(0, 80);
       if (!id) return;
       const role = m.role === "listener" ? "listener" : "peer";
       if (role === "listener") {
@@ -122,23 +147,39 @@ export class SignalingRoom {
       }
       const others = this._ids(id);
       if (!this._byId(id) && others.length >= MAX_ROOM) { this._send(ws, { type: "full" }); return; }
-      ws.serializeAttachment({ id, role });
+      if (m.takeover) {
+        for (const old of this.state.getWebSockets()) {
+          const a = old.deserializeAttachment() || {};
+          if (old === ws || a.id !== id || a.role === "listener") continue;
+          old.serializeAttachment({});
+          try { old.close(REPLACED, "replaced"); } catch {}
+        }
+      }
+      ws.serializeAttachment({ id, role, at: Date.now() });
       this._send(ws, { type: "peers", peers: others });
       for (const pid of others) { const t = this._byId(pid); if (t) this._send(t, { type: "peer-joined", id }); }
     } else if (m.type === "signal") {
       const att = ws.deserializeAttachment() || {};
+      if (!att.id || att.role === "listener") return;
       const target = this._byId(m.to);
       if (target) this._send(target, { type: "signal", from: att.id, data: m.data });
     } else if (m.type === "notify") {
       // Fan out to live members, remember the filename for the SW to fetch,
       // and Web-Push any subscribed devices that aren't currently connected.
       const att = ws.deserializeAttachment() || {};
+      if (!att.id || att.role === "listener") return;
+      const note = {
+        type: "notify", _mid: text(m._mid, 80), _from: att.id,
+        name: text(m.name, 200), fromName: text(m.fromName, 60), mime: text(m.mime, 100),
+        size: Number(m.size) || 0, queued: !!m.queued,
+        toIds: Array.isArray(m.toIds) ? m.toIds.slice(0, MAX_ROOM).map((x) => String(x).slice(0, 80)) : undefined
+      };
       // fan out to every other socket INCLUDING listeners (tray helpers) —
       // that is the whole point of the listener role
       for (const other of this.state.getWebSockets()) {
         const oa = other.deserializeAttachment() || {};
         if (!oa.id || oa.id === att.id) continue;
-        this._send(other, m);
+        this._send(other, note);
       }
       // Pushes wake closed phones, so a socket spamming notify must not turn into
       // a push storm. Live fanout above stays unthrottled: a batch of files is
@@ -147,8 +188,8 @@ export class SignalingRoom {
       if (now - (att.lastPush || 0) < PUSH_GAP_MS) return;
       ws.serializeAttachment({ ...att, lastPush: now });
       const live = this._ids(att.id);
-      await this._pushToSubs(att.id, live, { name: m.name, fromName: m.fromName, ts: now });
-      await this._pushToFcm(att.id, live, m);
+      await this._pushToSubs(att.id, live, { name: note.name, fromName: note.fromName, ts: now });
+      await this._pushToFcm(att.id, live, note);
     }
   }
 
@@ -208,6 +249,8 @@ export class SignalingRoom {
   _announceLeave(ws) {
     const att = ws.deserializeAttachment() || {};
     if (!att.id || att.role === "listener") return;   // listeners were never peers
+    ws.serializeAttachment({});
+    if (this._byId(att.id)) return;
     for (const pid of this._ids(att.id)) { const t = this._byId(pid); if (t) this._send(t, { type: "peer-left", id: att.id }); }
   }
 }
@@ -247,6 +290,7 @@ async function handleTurn(env) {
    uncounted. Room-addressed requests (WebSocket joins, /subscribe,
    /fcm-register, /last-notify) are how a pairing code is guessed; /turn mints
    paid TURN credentials. The client address is in the cf-connecting-ip header. */
+const ROOM_ID = /^[0-9a-f]{16}$/;
 const ROOM_PATHS = new Set(["/subscribe", "/last-notify", "/fcm-register"]);
 export function rateLimitKey(request, url) {
   const ip = request.headers.get("cf-connecting-ip");
@@ -270,7 +314,8 @@ export default {
 
     // Push subscription endpoints are routed to the room's Durable Object.
     if (ROOM_PATHS.has(url.pathname)) {
-      const room = url.searchParams.get("room") || "default";
+      const room = url.searchParams.get("room") || "";
+      if (!ROOM_ID.test(room) && request.method !== "OPTIONS") return refuse();
       const stub = env.SIGNALING_ROOM.get(env.SIGNALING_ROOM.idFromName(room));
       return stub.fetch(request);
     }
@@ -280,7 +325,8 @@ export default {
         status: 200, headers: { "content-type": "text/plain" }
       });
     }
-    const room = url.searchParams.get("room") || "default";
+    const room = url.searchParams.get("room") || "";
+    if (!ROOM_ID.test(room)) return refuse();
     const stub = env.SIGNALING_ROOM.get(env.SIGNALING_ROOM.idFromName(room));
     return stub.fetch(request);
   }
