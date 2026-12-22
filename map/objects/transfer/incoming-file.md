@@ -5,7 +5,7 @@ description: "Receiver-side state for a file in flight: chunks folded into a Blo
 cluster: transfer
 universe: live
 status: verified
-verified: 2026-12-12 @ f9dcceb
+verified: 2026-12-22 @ ba049d1
 entity: src/app.js
 ---
 
@@ -19,10 +19,10 @@ A long video used to be kept as thousands of typed arrays and could take the tab
 
 ## Shape
 
-- `{ meta: { tid, fid, name, size, mime, from }, fid, blob, pending, pendingBytes, ordered, received, chain, _stall }`: `src/app.js:730-738`, `src/app.js:843`, `src/app.js:712`
+- `{ meta: { tid, fid, name, size, mime, from }, fid, blob, pending, pendingBytes, received, chain, _stall }`: `acceptOffer` in `src/app.js`. Name, size and type always come from the accepted offer, not from `complete`.
 - Accept picks up any [Partial](partial.md) for the same `fid`: `src/app.js:726-748`
 - Only chunks from the device that offered the file count: `src/app.js:842`, `src/app.js:866`
-- An out-of-order chunk switches the transfer to keep-everything-and-sort: `src/app.js:806`, `src/app.js:793-801`
+- A chunk that doesn't start exactly where the file stands fails the receive: `ingestChunk`
 - Watchdog: 45 s without a chunk fails the receive and keeps the bytes: `src/app.js:707-720`
 - Size check: `received` must equal the offered size, or the receive fails. A short file is stashed for resume. The sender gets the `reason` (`src/app.js:870-878`).
 - The receiver scans the rebuilt file again, then sends `received`: `src/app.js:882-896`
@@ -36,7 +36,7 @@ A long video used to be kept as thousands of typed arrays and could take the tab
 
 ## If you change this
 
-- **Hits:** the size check decides whether a `received` receipt goes out, so it hits the sender's Delivered state. The `fid` key hits [Partial](partial.md). `FLUSH_BYTES` trades memory against Blob churn. No unit test reaches this code, because `app.js` exports nothing.
+- **Hits:** the size check decides whether a `received` receipt goes out, so it hits the sender's Delivered state. The `fid` key hits [Partial](partial.md). `FLUSH_BYTES` trades memory against Blob churn. Covered by `test/app.test.js`.
 - **Does not hit:** the chunk size. The receiver takes sizes from each payload (`src/state.js:9-10`).
 
 ## Surfaces

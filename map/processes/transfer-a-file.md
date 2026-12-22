@@ -4,7 +4,7 @@ title: Transfer a file
 description: Scan, offer, accept, stream encrypted frames, rebuild, check, scan again, receipt, history
 universe: live
 status: verified
-verified: 2026-12-12 @ f9dcceb
+verified: 2026-12-22 @ ba049d1
 consumes: ["../objects/pairing/session-key.md", "../objects/transfer/partial.md", "../objects/transfer/outbox.md"]
 produces: ["../objects/transfer/transfer-record.md", "../objects/transfer/incoming-file.md", "../objects/transfer/binary-frame.md", "../objects/transfer/history-entry.md", "../objects/transfer/saved-copy.md"]
 ---
@@ -27,10 +27,10 @@ The shortcut is to call it delivered when the last byte leaves. Bytes can be los
 2. Scan before encrypting. A block quarantines this device: `src/app.js:478-486`
 3. Pick the sendable targets, alert the others through `notifyAll`, make a record per target, send `offer`, and set a 30 s timeout: `src/app.js:489-527`
 4. Receiver: an unconfirmed sender is declined. Otherwise auto-accept (setting or Trust), or prompt: `src/app.js:688-703`
-5. Accept: reuse any [Partial](../objects/transfer/partial.md), arm the 45 s watchdog, reply `accept { bin: 1, resumeFrom }`: `src/app.js:726-748`
-6. Stream: wait above 4 MB buffered, stop if the peer goes offline, encrypt each chunk under the session key, `sendRaw` a frame: `src/app.js:596-650`
+5. Accept: reuse any [Partial](../objects/transfer/partial.md), arm the 45 s watchdog, reply `accept { resumeFrom }`: `acceptOffer` in `src/app.js`
+6. Stream: wait above 4 MB buffered, stop if the link goes, seal each chunk with its header under the session key, `sendRaw` a frame: `streamFile`. A lost link parks both sides, and the transfer continues by itself (see [Partial](../objects/transfer/partial.md))
 7. Receive each frame on the per-transfer chain, from the offering device only: `src/app.js:840-856`, `src/app.js:803-818`
-8. Sender sends `complete` and waits for a receipt, up to 60 s: `src/app.js:651-656`
+8. Sender sends `complete` and waits for a receipt, up to 5 minutes. No receipt means Failed, never Delivered: `streamFile`
 9. Receiver waits for its chain and checks the size. A short file is stashed and declined: `src/app.js:863-878`
 10. Scan again. A block quarantines the sender and declines: `src/app.js:882-894`
 11. Send `received`, write history, save an encrypted copy, deliver to the save folder or auto-save: `src/app.js:896-916`

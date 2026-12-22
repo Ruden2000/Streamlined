@@ -5,7 +5,7 @@ description: Shared text sent to each confirmed device under its own session key
 cluster: transfer
 universe: live
 status: verified
-verified: 2026-12-12 @ f9dcceb
+verified: 2026-12-22 @ ba049d1
 entity: src/app.js
 ---
 
@@ -21,7 +21,7 @@ Each confirmed device gets its own copy, encrypted with that pair's [Session key
 
 - Local edit is debounced 350 ms, then sent to every sendable device the clipboard is shared with: `src/app.js:1292-1302`
 - Sharing is per device. `settings.clipOff` lists devices that neither get nor send clips; `clipShared` checks it on send, on confirmation and on receive: `src/app.js:1301-1302`, `src/app.js:1323-1328`
-- Encrypted per device: `src/app.js:1329-1337`
+- Encrypted per device with that connection's sending key and the additional data `"clip"`, so a clip can't pass as a file chunk: `sendClip` in `src/app.js`
 - Receive: plaintext clips (1.5.0) are ignored, and so are clips from a device the clipboard is not shared with. Without a key, the clip is held in `d.pendingClip`. Stale timestamps are dropped. The field is not overwritten while the person is typing: `src/app.js:1338-1351`
 - On confirmation the current clip is sent, if shared, and any held clip opened: `src/app.js:322-329`
 - Rendered with `linkify`, which escapes first: `src/ui/Clipboard.jsx:35`, `src/util.js:39-51`. The desktop pane keeps the text in a textarea and lists only `http(s)://` matches as buttons that call `openLink`: `src/ui/desk/Clipboard.jsx:8,42-46`

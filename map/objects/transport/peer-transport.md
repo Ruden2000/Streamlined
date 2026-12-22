@@ -1,45 +1,47 @@
 ---
 type: object
 title: Peer transport
-description: One WebRTC data channel per peer behind a small interface, with reconnect, backpressure and a same-browser fallback
+description: One WebRTC data channel per peer behind a small interface, repaired in place when it drops, with backpressure and a same-browser fallback
 cluster: transport
 universe: live
 status: verified
-verified: 2026-12-12 @ f9dcceb
+verified: 2026-12-22 @ ba049d1
 entity: src/transport.js
 ---
-
 # Peer transport
 
-The peer transport is `WebRTCTransport`, wrapped by the `Transport` facade in `app.js`: one `RTCPeerConnection` and one ordered data channel per peer. `BroadcastTransport` stands in when signalling is unreachable.
+The peer transport is `WebRTCTransport` in `src/transport.js`, wrapped by the `Transport` facade in `src/app.js`: one `RTCPeerConnection` and one ordered data channel per peer. `BroadcastTransport` stands in when signalling has never been reachable.
 
 ## Why this shape
 
-File bytes must go device to device, never through the server, so the Worker only brokers SDP and ICE. The app calls one interface (`send`, `sendRaw`, `notifyAll`, `bufferedAmount`, `route`, `resume`), whatever is underneath. A socket that drops after connecting used to be ignored, leaving a device "linked" while absent from its room. Every drop now reconnects with backoff (`src/transport.js:154-172`).
+File bytes must go device to device, never through the server, so the Worker only brokers SDP and ICE. The two layers fail separately and heal separately: losing the signalling socket must not stop links that work, and losing a link must not need a person. Every connection attempt carries an id (`cid`), so a late message from a dead attempt can't disturb its replacement.
 
 ## Shape
 
-- Factory: WebRTC when a signalling URL and `RTCPeerConnection` exist, else BroadcastChannel: `src/transport.js:344-348`. Facade: `src/app.js:84-109`
-- Mesh: the newcomer gets `peers` and opens a connection to each (`src/transport.js:198`, `src/transport.js:206-228`). The channel is `"data"`, `ordered: true` (`src/transport.js:218`).
-- Inbound split: string means JSON control message, stamped with the link's peer id as `_from`; `ArrayBuffer` means binary frame: `src/transport.js:237-241`
-- `send`: data channel only (`src/transport.js:281-287`). `notifyAll`: data channel **and** the signalling socket, with one stamp so the copies de-duplicate (`src/transport.js:292-298`). `sendRaw`: binary to one peer (`src/transport.js:300-305`).
-- De-duplication by `_mid`, capped at 2,000 ids: `src/transport.js:38-49`
-- Backpressure: `bufferedAmount` (`src/transport.js:307-312`). The sender waits above 4 MB (`src/app.js:628`).
-- Reconnect: 1 s doubling to 15 s plus jitter (`src/transport.js:174-179`). The first connect fails after 3.5 s and falls back to BroadcastChannel while it retries (`src/transport.js:139`, `src/transport.js:168-171`, `src/transport.js:190-195`). `resume()` skips the wait (`src/transport.js:183-188`).
-- `route()` reports direct, relay or local from ICE stats, read-only: `src/transport.js:314-330`
-- ICE servers come from the Worker's `/turn`, with STUN as the fallback: `src/config.js:47-61`
-- The signalling URL is baked in at build time from `VITE_SIGNALING_URL` (`src/config.js:35`, `.env.production:3`)
+- Mesh: a device connects to the members it is told about (`peers`). Whoever makes the offer is the `initiator`. If both offer at once, the lower id's offer stands: `_connect`, `_handleSignal`
+- A new link gets 20 s to open. After a failure it is retried from 1 s, doubling to 60 s: `_retryLater`
+- Healing: 2.5 s after "disconnected", the initiator sends an ICE-restart offer; the other side asks for one with `{ restart: true }`. After 15 s the link is dropped and rebuilt: `_onLinkState`, `_heal`
+- `peer-left` closes only a link that never opened. An open link outlives a member's lost socket.
+- Signalling keep-alive: text `ping` every 20 s, answered `pong`. A missing pong drops the socket, but only once this server has answered one, so an older Worker still works: `_beat`, `_ping`. On resume the check takes 3 s: `_probe`
+- Reconnect of the socket: 1 s doubling to 15 s plus jitter; `resume()` skips the wait and repairs sick links: `_scheduleReconnect`
+- Takeover: `join` says `takeover: true`. A socket closed with code 4001 (`REPLACED`) stops retrying until this window is used again.
+- TURN credentials are fetched again after 12 h, or on the next beat if the first fetch failed: `_beat`, `fetchIceServers` in `src/config.js`
+- `binding(peerId)`: the certificate fingerprints of both ends, for the [Session key](../pairing/session-key.md)
+- `send` and `sendRaw` use the data channel only. `notifyAll` uses the data channel **and** the signalling socket, with one stamp so the copies de-duplicate by `_mid`.
+- Inbound: a string is a JSON control message, stamped with the link's peer id as `_from`; an `ArrayBuffer` is a binary frame: `_setupDc`
+- Backpressure: `bufferedAmount`; the sender waits above 4 MB. `route()` reports direct, relay or local, read-only.
+- The signalling URL is baked in at build time from `VITE_SIGNALING_URL` (`.env.production`)
 
 ## Connected to
 
 - **owns:** link state, de-duplication, reconnect
-- **owned-by:** `Transport.start` in `startNetwork` (`src/app.js:178`)
+- **owned-by:** `Transport.start` in `startNetwork` (`src/app.js`)
 - **joins:** [Signalling room](signalling-room.md), [Message protocol](message-protocol.md), [Binary frame](../transfer/binary-frame.md)
 - **looks-like-but-is-not:** `BroadcastTransport`, which is leftover: same-browser tabs only, used as the fallback (see [map/CONTEXT.md](../../CONTEXT.md))
 
 ## If you change this
 
-- **Hits:** dropping `ordered: true` pushes every receive onto the slow buffer-and-sort path (`src/app.js:776-781`, `src/app.js:806`). The 64 KiB message ceiling bounds `CHUNK` (`src/state.js:7-11`). Changing `notifyAll` changes what the tray helper and closed devices hear. Covered by `test/transport.test.js` and `test/reconnect.test.js`.
+- **Hits:** dropping `ordered: true` fails every transfer, because chunks must arrive in order. The 64 KiB message ceiling bounds `CHUNK` (`src/state.js`) and the Worker drops signalling messages above it. Changing `notifyAll` changes what the tray helper and closed devices hear. Covered by `test/links.test.js`, `test/transport.test.js` and `test/reconnect.test.js`.
 - **Does not hit:** encryption, because payloads arrive already encrypted.
 
 ## Surfaces

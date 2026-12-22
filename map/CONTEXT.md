@@ -7,7 +7,7 @@ Start at [AGENTS.md](AGENTS.md), pick a cluster, open its `_index.md`, then one 
 | Universe | Meaning | In this repo |
 |---|---|---|
 | live | in force; implement and cite against these | everything carded unless marked otherwise |
-| leftover | present, no longer the main path | JSON `chunk` messages (binary frames replaced them); the same-browser BroadcastChannel transport (fallback when the Worker is unreachable); `server/signaling.js` (local development only) |
+| leftover | present, no longer the main path | the same-browser BroadcastChannel transport (fallback when the Worker is unreachable); `server/signaling.js` (local development only) |
 | ghost | named but not wired; do not build on it | the image-hash blocklist in `src/scanner.js` (always empty); Capacitor's example tests under `android/app/src/test` and `androidTest` |
 
 ## Names that collide
@@ -21,8 +21,8 @@ Start at [AGENTS.md](AGENTS.md), pick a cluster, open its `_index.md`, then one 
 | quarantine | this device blocked from sending until restart (`banned` in code) | a blocked file |
 | Delivered / Arrived | sent / received transfer with status `done` | Complete (the download box only) |
 | listener | the Windows tray helper's Worker socket (`role: "listener"`) | a DOM event listener |
-| network key | key from the pairing code, history storage only (`state.network.key`) | the per-pair session key (`d.sessionKey`) |
+| network key | key from the pairing code, history storage only (`state.network.key`) | the per-connection session keys (`d.keys`) |
 
 ## Status of the map
 
-All 25 object cards, four process cards and the change-impact index are verified against commit `f9dcceb` (2026-12-12), after the React UI rebuild and the 1.6 fixes. `src/app.js` holds the logic and the actions the UI calls. The screens are `src/ui/*.jsx` (phones and windows up to 900px) and `src/ui/desk/*.jsx` (wider windows, chosen by `useDesktop()`), drawn from the `ui` object and `emit()` in `src/ui/store.js`, and the entry is `src/main.jsx`. When code moves again, re-check citations with `git show <commit>:<path>`, and mark a card `stale` rather than guessing a new line.
+Each card names the commit it was checked against. The cards on pairing, connections and transfers were updated at `ba049d1` (2026-12-22, handshake protocol 3) and mostly cite functions by name. In every card, `path:line` citations were taken at `f9dcceb` (2026-12-12), so search for the function rather than trusting the number. `src/app.js` holds the logic and the actions the UI calls. The screens are `src/ui/*.jsx` (phones and windows up to 900px) and `src/ui/desk/*.jsx` (wider windows, chosen by `useDesktop()`), drawn from the `ui` object and `emit()` in `src/ui/store.js`, and the entry is `src/main.jsx`. When code moves again, re-check citations with `git show <commit>:<path>`, and mark a card `stale` rather than guessing a new line.

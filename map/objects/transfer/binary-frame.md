@@ -1,40 +1,38 @@
 ---
 type: object
 title: Binary frame
-description: "Wire format for file chunks: length-prefixed JSON header plus AES-GCM ciphertext"
+description: "Wire format for file chunks: length-prefixed JSON header, IV and AES-GCM ciphertext, header authenticated"
 cluster: transfer
 universe: live
 status: verified
-verified: 2026-12-12 @ f9dcceb
+verified: 2026-12-22 @ ba049d1
 entity: src/app.js
 ---
-
 # Binary frame
 
-A binary frame is the v2 wire format for one encrypted file chunk: `[uint32 LE header length][UTF-8 JSON header][raw ciphertext]`.
+A binary frame is the wire format for one encrypted file chunk: `[uint32 LE header length][UTF-8 JSON header][12-byte IV][ciphertext and tag]`.
 
 ## Why this shape
 
-Chunks used to be base64'd into JSON, which added a third to every byte and forced extra copies. The header stays JSON because it is tiny and easy to extend. The ciphertext rides raw. The receiver opts in with `accept.bin`, so an older build keeps getting the legacy JSON `chunk` (`src/app.js:530-539`).
+The header stays JSON because it is tiny and easy to extend; the bytes ride raw because base64 added a third. The header's exact bytes are the AES-GCM additional data, so nobody can move a chunk to another transfer or position without failing decryption.
 
 ## Shape
 
-- Encode and decode: `src/app.js:541-558`. Frames under 5 bytes, or with an impossible header length, are dropped.
-- Header: `{ t: "c", tid, off, total, iv (base64) }`, with ciphertext from `encryptRaw` under the [Session key](../pairing/session-key.md): `src/app.js:634-637`
-- Plaintext per frame is `CHUNK = 32 KiB` (`src/state.js:11`). The comment above it describes the old JSON size. A binary frame is 32 KiB plus a small header plus the 16-byte GCM tag.
-- Received at `onBinaryFrame`, which handles only `t: "c"`: `src/app.js:851-856`
-- Legacy path: JSON `chunk` with base64 `iv`/`ct`, sent when `rec.bin` is false (`src/app.js:638-641`) and still accepted (`src/app.js:858-861`). Every current receiver sends `bin: 1` (`src/app.js:745`), so this path is leftover.
+- Encode and decode: `sealFrame`, `decodeFrame` in `src/app.js`. Frames under 5 bytes, or with an impossible header length, are dropped.
+- Header: `{ t: "c", tid, off, total }`, sealed with `keys.send` and opened with `keys.recv` from the [Session key](../pairing/session-key.md)
+- Plaintext per frame is `CHUNK = 32 KiB` (`src/state.js`)
+- Received at `onBinaryFrame`, only from a verified device. `ingestChunk` accepts a chunk only if it starts exactly where the file stands, so a dropped, repeated or reordered chunk fails the transfer.
 
 ## Connected to
 
 - **owns:** nothing stored
-- **owned-by:** `streamFile` (`src/app.js:615-663`)
+- **owned-by:** `streamFile` in `src/app.js`
 - **joins:** [Peer transport](../transport/peer-transport.md) (`sendRaw`, the `ArrayBuffer` branch), [Incoming file](incoming-file.md)
 - **looks-like-but-is-not:** a [Message protocol](../transport/message-protocol.md) message. Frames have no `_mid`/`_from`. The link supplies the sender id.
 
 ## If you change this
 
-- **Hits:** a header field must change in both the `encodeFrame` call (`src/app.js:636`) and the destructure in `onBinaryFrame` (`src/app.js:854`). A device on an older build drops what it cannot read, so ship every platform together. The BroadcastChannel fallback passes the buffer through unchanged (`src/transport.js:90-94`).
+- **Hits:** a header field must change in both `streamFile` and `onBinaryFrame`. A device on another build can't open the frame, so raise `PROTO` in `src/handshake.js`.
 - **Does not hit:** control messages, or storage.
 
 ## Surfaces
@@ -45,4 +43,4 @@ Chunks used to be base64'd into JSON, which added a third to every byte and forc
 
 ## See
 
-- Source: `src/app.js:530-563`
+- Source: `src/app.js` (`sealFrame`, `decodeFrame`, `onBinaryFrame`)

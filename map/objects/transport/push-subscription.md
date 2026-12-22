@@ -5,7 +5,7 @@ description: Web Push endpoints and Android FCM tokens a room keeps so a closed 
 cluster: transport
 universe: live
 status: verified
-verified: 2026-12-12 @ f9dcceb
+verified: 2026-12-22 @ ba049d1
 entity: server/cloudflare/worker.js
 ---
 
@@ -19,7 +19,7 @@ A Web Push carries no payload, so nothing about the file sits in the push servic
 
 ## Shape
 
-- Tables: `subs(endpoint PK, device_id, sub)` and `fcm(token PK, device_id)`: `server/cloudflare/worker.js:29-34`
+- Tables: `subs(endpoint PK, device_id, sub)` and `fcm(token PK, device_id)`: `server/cloudflare/worker.js`. A device keeps one row per table and a room at most 12 (`_makeRoom`). `isPushEndpoint` accepts only the browser vendors' push hosts, so the Worker can't be made to call other addresses.
 - Registered by: `subscribePush` (web shell only, needs permission, posts to `/subscribe?room=`, `src/app.js:1364-1383`) and `sendFcmToken` (Capacitor only, `src/app.js:1403-1433`). Both run on network start (`src/app.js:195-199`) and when notifications are allowed (`src/app.js:1345-1350`).
 - Dropped by `resetPush`: it unsubscribes Web Push and unregisters the FCM token, so the push service answers 404/410 and the old room deletes the row. It runs on leave (`src/app.js:259`), before re-registering on a network switch (`src/app.js:176`), and when notifications are turned off (`src/app.js:1219`). Its body is at `src/app.js:1392-1397`.
 - The room and Worker base are handed to the service worker and kept in the `sl-meta` cache: `src/app.js:1381`, `public/sw.js:87-105`

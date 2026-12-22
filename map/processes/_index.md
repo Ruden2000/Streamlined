@@ -2,6 +2,6 @@
 # Processes
 
 - [Alert an offline device](alert-an-offline-device.md) - One notify crosses P2P and the Worker: live peers toast, the tray helper notifies, closed apps get a push (verified)
-- [Pair a device](pair-a-device.md) - Join a network by code, swap signed session keys, compare six digits once, and pin the peer (verified)
-- [Stay present](stay-present.md) - Heartbeat, offline marking, and recovery after the OS suspends the app or the network changes (verified)
+- [Pair a device](pair-a-device.md) - Join a network by code, run the signed handshake, compare six digits once, and pin the peer (verified)
+- [Stay present](stay-present.md) - Heartbeat, offline marking, link repair, and recovery after the OS suspends the app or the network changes (verified)
 - [Transfer a file](transfer-a-file.md) - Scan, offer, accept, stream encrypted frames, rebuild, check, scan again, receipt, history (verified)
