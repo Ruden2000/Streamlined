@@ -36,6 +36,12 @@ jobs:
           body: |
             ## Streamlined ${{ github.ref_name }}
 
+            ### Fixed in 1.8.1
+            - **The Windows app never showed an alert while its window was open.** If Streamlined was behind other windows or minimized, a file could arrive without any Windows notification. It now asks Windows to show one. There is still none while you are using the Streamlined window, because the file appears there.
+            - Nothing changed for the web, iPhone or Android apps, and 1.8.0 and 1.8.1 work together.
+
+            ## 1.8.0
+
             ### Stronger encryption, steadier connections
             - **Update every device together.** Devices on 1.7.0 or older show **Needs update** and can't send to or receive from 1.8.0. Windows and the web app update themselves; on Android, install the new APK. Devices you already confirmed stay confirmed.
             - **The six-digit check is much harder to fake.** Someone relaying the connection between two devices could have prepared keys that made both show the same digits. The digits now come from the connection itself, so they can't be prepared in advance. If you want to be certain about devices you confirmed earlier, leave the network and pair them again.

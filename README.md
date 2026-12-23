@@ -4,7 +4,7 @@ Fast, private, end-to-end-encrypted file transfer — no account required. Link 
 with a pairing code or QR, then send any file type between them. Files travel **peer-to-peer over
 encrypted WebRTC**; no server ever sees their contents.
 
-**Current version: 1.8.0.** Where to find it:
+**Current version: 1.8.1.** Where to find it:
 
 | Platform | How it ships |
 |---|---|
