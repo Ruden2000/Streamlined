@@ -36,6 +36,22 @@ jobs:
           body: |
             ## Streamlined ${{ github.ref_name }}
 
+            ### Stronger encryption, steadier connections
+            - **Update every device together.** Devices on 1.7.0 or older show **Needs update** and can't send to or receive from 1.8.0. Windows and the web app update themselves; on Android, install the new APK. Devices you already confirmed stay confirmed.
+            - **The six-digit check is much harder to fake.** Someone relaying the connection between two devices could have prepared keys that made both show the same digits. The digits now come from the connection itself, so they can't be prepared in advance. If you want to be certain about devices you confirmed earlier, leave the network and pair them again.
+            - **Every connection makes its own keys** and checks which device is on the other end. If that check fails, both devices show **Not secure** and nothing transfers.
+            - **Dropped connections repair themselves**, and a file that was cut off continues from where it stopped once the device is back.
+            - **Files keep moving while our server is unreachable**, as long as the devices are already connected.
+            - **Opening Streamlined in a second window** on the same device now moves the connection there, and the first window tells you.
+
+            ### Fixed in 1.8.0
+            - **A device in your network could unlink or rename another one.** Those messages now count only from the device they are about.
+            - **A phone that reconnected could be shown as gone** while it was online.
+            - **A file could be marked Delivered without a reply** from the receiving device. Without one it now shows as failed, with Retry.
+            - **The Windows tray helper could miss alerts** after its connection silently died. It now notices and reconnects.
+
+            ## 1.7.0
+
             ### A desktop layout of its own
             - **On a computer, Streamlined now looks like a desktop app**: a sidebar with Overview, Devices, Transfers and Clipboard, solid dark or light surfaces, and red for the main action. Phones look exactly as before; an iPad in landscape gets the desktop layout.
             - **Send straight to one device.** Drop files on a device in Linked devices, or use its **Send to** button. The device you pick in **To** is remembered after a restart.

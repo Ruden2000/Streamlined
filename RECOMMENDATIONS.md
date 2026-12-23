@@ -29,7 +29,7 @@ Status: ✅ done · 🟡 partly done · ⬜ open
    *Done (1.4.0, 1.5.1):* ephemeral P-256 ECDH, a lasting identity key per device, six digits
    confirmed once and then pinned, codes from `crypto.getRandomValues`, and a per-IP rate limit at the
    Worker (30 room requests/min across all rooms, `/turn` on its own 30/min budget).
-   *Done (after 1.7.0, protocol 3):* the 1.5.1 digits were a plain hash of the two identities, so a
+   *Done (1.8.0, protocol 3):* the 1.5.1 digits were a plain hash of the two identities, so a
    relay could search for keys that gave matching digits (13 pairs found in under half a second).
    Every connection now runs a commit-then-reveal handshake whose signatures also cover both WebRTC
    certificates, with one key per direction and authenticated chunk headers. Control messages are
